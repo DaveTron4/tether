@@ -12,7 +12,7 @@ import { isValidTimeZone } from '../utils/billCycle.js';
 export const MODULE_KEYS = ['repairs', 'bill_payments', 'serialized_inventory', 'trade_ins'] as const;
 
 const SETTINGS_COLUMNS = 'receipt_paper_width_mm, receipt_footer, payment_methods, enabled_modules, repair_terms, ' +
-    'timezone, bill_receipt_note, bill_due_soon_days, updated_at';
+    'timezone, bill_receipt_note, bill_due_soon_days, drawer_starting_cash, updated_at';
 
 // The store's own details (tenants table), with their maximum lengths
 const STORE_PROFILE_FIELDS = {
@@ -61,6 +61,11 @@ const validateSettings = (body: any): string | null => {
     if (body.tax_rate !== undefined &&
         (typeof body.tax_rate !== 'number' || !Number.isFinite(body.tax_rate) || body.tax_rate < 0 || body.tax_rate > 0.25)) {
         return 'tax_rate must be a fraction from 0 to 0.25 (e.g. 0.08 for 8%)';
+    }
+    if (body.drawer_starting_cash !== undefined &&
+        (typeof body.drawer_starting_cash !== 'number' || !Number.isFinite(body.drawer_starting_cash) ||
+         body.drawer_starting_cash < 0 || body.drawer_starting_cash > 100000)) {
+        return 'drawer_starting_cash must be an amount of 0 or more';
     }
     if (timezone !== undefined && !isValidTimeZone(timezone)) return 'timezone must be a time zone like America/New_York';
     if (bill_receipt_note !== undefined && bill_receipt_note !== null &&
@@ -136,6 +141,7 @@ const updateSettings = async (req: AuthRequest, res: Response) => {
                 timezone = COALESCE($9, timezone),
                 bill_receipt_note = CASE WHEN $10::boolean THEN $11 ELSE bill_receipt_note END,
                 bill_due_soon_days = COALESCE($12, bill_due_soon_days),
+                drawer_starting_cash = COALESCE($13, drawer_starting_cash),
                 updated_at = CURRENT_TIMESTAMP
              WHERE tenant_id = $8
              RETURNING ${SETTINGS_COLUMNS}`,
@@ -152,6 +158,7 @@ const updateSettings = async (req: AuthRequest, res: Response) => {
                 bill_receipt_note !== undefined,
                 bill_receipt_note ?? null,
                 bill_due_soon_days ?? null,
+                req.body.drawer_starting_cash === undefined ? null : Math.round(req.body.drawer_starting_cash * 100) / 100,
             ]
         );
 

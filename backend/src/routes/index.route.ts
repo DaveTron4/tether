@@ -16,6 +16,7 @@ import tenantRoutes from './tenants.route.js';
 import userRoutes from './user.route.js';
 import stripeRoutes from './stripe.route.js';
 import settingsRoutes from './settings.route.js';
+import endOfDayRoutes from './endOfDay.route.js';
 
 const router = Router();
 
@@ -48,6 +49,9 @@ router.use('/repairs', verifyToken as any, requireActiveSubscription as any, req
 
 // Sale routes
 router.use('/sales', verifyToken as any, requireActiveSubscription as any, saleRoutes);
+
+// End of day (every plan: closing the register is part of checkout)
+router.use('/end-of-day', verifyToken as any, requireActiveSubscription as any, endOfDayRoutes);
 
 // User routes
 router.use('/users', verifyToken as any, requireActiveSubscription as any, userRoutes);
