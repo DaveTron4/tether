@@ -1,35 +1,14 @@
-import type { Response } from 'express';
-import type { PoolClient } from 'pg';
+
+
 import type { AuthRequest } from '../models/authRequest.interface.js';
-import { pool } from '../config/database.js';
+import { inTransaction } from '../utils/transaction.js';
 import { HttpError } from '../utils/httpError.js';
 import * as repairs from '../services/repair.service.js';
 
 // Controller functions for repair tickets. The rules live in services/repair.service.ts.
 
-type Handler = (db: PoolClient, actor: repairs.Actor, req: AuthRequest) => Promise<unknown>;
-
-// Runs a handler in a transaction and turns its result or error into a response.
+// Each handler runs in one transaction (utils/transaction.ts).
 // Writes return the updated ticket so the screen can refresh from one response.
-const inTransaction = (handler: Handler, successStatus = 200) => async (req: AuthRequest, res: Response) => {
-    if (!req.user) return res.status(401).json({ error: 'Unauthorized' });
-    const actor = { tenantId: req.user.tenant_id, userId: req.user.id };
-
-    const db = await pool.connect();
-    try {
-        await db.query('BEGIN');
-        const result = await handler(db, actor, req);
-        await db.query('COMMIT');
-        return res.status(successStatus).json(result);
-    } catch (err) {
-        await db.query('ROLLBACK');
-        if (err instanceof HttpError) return res.status(err.status).json({ error: err.message });
-        console.error(`Repair request failed (${req.method} ${req.originalUrl}):`, err);
-        return res.status(500).json({ error: 'Internal Server Error' });
-    } finally {
-        db.release();
-    }
-};
 
 const ticketId = (req: AuthRequest) => req.params['id'];
 

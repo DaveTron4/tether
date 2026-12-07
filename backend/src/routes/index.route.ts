@@ -7,7 +7,7 @@ import { requireFeature } from '../middleware/featureGate.middleware.js';
 import authRoutes from './auth.route.js';
 import clientRoutes from './clients.route.js';
 import deviceRoutes from './device.route.js';
-import paymentHistoryRoutes from './paymentHistory.route.js';
+import billPaymentRoutes from './billPayment.route.js';
 import subscriptionRoutes from './subscription.route.js';
 import productRouter from './product.route.js';
 import repairRoutes from './repair.route.js';
@@ -34,8 +34,8 @@ router.use('/clients', verifyToken as any, requireActiveSubscription as any, cli
 // Device routes
 router.use('/devices', verifyToken as any, requireActiveSubscription as any, deviceRoutes);
 
-// Payment History routes
-router.use('/payment-histories', verifyToken as any, requireActiveSubscription as any, paymentHistoryRoutes);
+// Carrier bill payments (carriers, payment services, payments, report)
+router.use('/bill-payments', verifyToken as any, requireActiveSubscription as any, requireFeature('subscriptions') as any, billPaymentRoutes);
 
 // Subscription routes
 router.use('/subscriptions', verifyToken as any, requireActiveSubscription as any, requireFeature('subscriptions') as any, subscriptionRoutes);

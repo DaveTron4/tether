@@ -1,6 +1,7 @@
 import type { Response } from 'express';
 import type { AuthRequest } from '../models/authRequest.interface.js';
 import { pool } from '../config/database.js';
+import { isValidTimeZone } from '../utils/billCycle.js';
 
 // ==========================================
 // Store settings
@@ -10,7 +11,8 @@ import { pool } from '../config/database.js';
 
 export const MODULE_KEYS = ['repairs', 'bill_payments', 'serialized_inventory', 'trade_ins'] as const;
 
-const SETTINGS_COLUMNS = 'receipt_paper_width_mm, receipt_footer, payment_methods, enabled_modules, repair_terms, updated_at';
+const SETTINGS_COLUMNS = 'receipt_paper_width_mm, receipt_footer, payment_methods, enabled_modules, repair_terms, ' +
+    'timezone, bill_receipt_note, bill_due_soon_days, updated_at';
 
 // The store's own details (tenants table), with their maximum lengths
 const STORE_PROFILE_FIELDS = {
@@ -53,7 +55,18 @@ const getSettings = async (req: AuthRequest, res: Response) => {
 
 // Returns an error message, or null if the update is valid
 const validateSettings = (body: any): string | null => {
-    const { receipt_paper_width_mm, receipt_footer, payment_methods, enabled_modules, repair_terms, store } = body;
+    const { receipt_paper_width_mm, receipt_footer, payment_methods, enabled_modules, repair_terms, store,
+            timezone, bill_receipt_note, bill_due_soon_days } = body;
+
+    if (timezone !== undefined && !isValidTimeZone(timezone)) return 'timezone must be a time zone like America/New_York';
+    if (bill_receipt_note !== undefined && bill_receipt_note !== null &&
+        (typeof bill_receipt_note !== 'string' || bill_receipt_note.length > 500)) {
+        return 'bill_receipt_note must be text of at most 500 characters';
+    }
+    if (bill_due_soon_days !== undefined &&
+        (!Number.isInteger(bill_due_soon_days) || bill_due_soon_days < 0 || bill_due_soon_days > 14)) {
+        return 'bill_due_soon_days must be a whole number from 0 to 14';
+    }
 
     if (receipt_paper_width_mm !== undefined && ![58, 80].includes(receipt_paper_width_mm)) {
         return 'receipt_paper_width_mm must be 58 or 80';
@@ -102,7 +115,8 @@ const updateSettings = async (req: AuthRequest, res: Response) => {
     const error = validateSettings(req.body || {});
     if (error) return res.status(400).json({ error });
 
-    const { receipt_paper_width_mm, receipt_footer, payment_methods, enabled_modules, repair_terms, store } = req.body;
+    const { receipt_paper_width_mm, receipt_footer, payment_methods, enabled_modules, repair_terms, store,
+            timezone, bill_receipt_note, bill_due_soon_days } = req.body;
 
     const db = await pool.connect();
     try {
@@ -115,6 +129,9 @@ const updateSettings = async (req: AuthRequest, res: Response) => {
                 -- merged, so changing one module leaves the others as they were
                 enabled_modules = enabled_modules || COALESCE($5::jsonb, '{}'::jsonb),
                 repair_terms = CASE WHEN $6::boolean THEN $7 ELSE repair_terms END,
+                timezone = COALESCE($9, timezone),
+                bill_receipt_note = CASE WHEN $10::boolean THEN $11 ELSE bill_receipt_note END,
+                bill_due_soon_days = COALESCE($12, bill_due_soon_days),
                 updated_at = CURRENT_TIMESTAMP
              WHERE tenant_id = $8
              RETURNING ${SETTINGS_COLUMNS}`,
@@ -127,6 +144,10 @@ const updateSettings = async (req: AuthRequest, res: Response) => {
                 repair_terms !== undefined,
                 repair_terms ?? null,
                 req.user.tenant_id,
+                timezone ?? null,
+                bill_receipt_note !== undefined,
+                bill_receipt_note ?? null,
+                bill_due_soon_days ?? null,
             ]
         );
 

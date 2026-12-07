@@ -1,102 +1,29 @@
-import type { Response } from 'express';
-import type { AuthRequest } from '../models/authRequest.interface.js';
-import { pool } from '../config/database.js';
-import { belongsToTenant } from '../utils/tenantRefs.js';
+import { inTransaction, idParam } from '../utils/transaction.js';
+import * as bills from '../services/billPayment.service.js';
 
-// Controller functions for managing subscriptions
+// A customer's carrier accounts ("subscriptions": phone line, internet...).
+// The rules live in services/billPayment.service.ts.
 
-// Get all client subscriptions
-const getClientSubscriptions = async (req: AuthRequest, res: Response) => {
-    try {
-        if (!req.user) return res.status(401).json({ error: 'Unauthorized' });
-        const { client_id } = req.query;
-        
-        if (!client_id) {
-            return res.status(400).json({ error: 'Client ID is required' });
-        }
+// GET /api/subscriptions?client_id=&q=&status=overdue,due_soon&include_inactive=true
+// Each account comes with its bill status (paid / due_soon / overdue / upcoming) and next due date.
+const getClientSubscriptions = inTransaction((db, actor, req) => bills.listAccounts(db, actor.tenantId, req.query));
 
-        console.log('Fetching subscriptions for client:', { client_id, tenant_id: req.user.tenant_id });
+// GET /api/subscriptions/:id
+const getSubscription = inTransaction((db, actor, req) => bills.getAccount(db, actor.tenantId, idParam(req)));
 
-        const result = await pool.query(
-            `SELECT * FROM subscriptions 
-             WHERE client_id = $1 AND tenant_id = $2
-             ORDER BY is_active DESC, created_at DESC`, 
-            [client_id, req.user.tenant_id]
-        );
+// GET /api/subscriptions/:id/pin — shown only when staff ask for it
+const getSubscriptionPin = inTransaction((db, actor, req) => bills.getAccountPin(db, actor.tenantId, idParam(req)));
 
-        console.log('Found subscriptions:', result.rows.length);
-        
-        if (result.rows.length === 0) {
-            return res.status(200).json([]);
-        }
-        
-        res.json(result.rows);
-    } catch (err) {
-        console.error('Error fetching subscriptions:', err);
-        res.status(500).json({ error: 'Server error', details: err instanceof Error ? err.message : 'Unknown error' });
-    }
-};
+// POST /api/subscriptions  { client_id, carrier_id | carrier, account_number?, account_pin?, plan_amount, payment_due_day?, ... }
+const createSubscription = inTransaction((db, actor, req) => bills.createAccount(db, actor.tenantId, req.body), 201);
 
-// Create a new Subscription
-const createSubscription = async (req: AuthRequest, res: Response) => {
-    try {
-        if (!req.user) return res.status(401).json({ error: 'Unauthorized' });
-        const { client_id, service_type, carrier, plan_amount, payment_due_day } = req.body;
+// PUT /api/subscriptions/:id
+const updateSubscription = inTransaction((db, actor, req) => bills.updateAccount(db, actor.tenantId, idParam(req), req.body));
 
-        // Validate required fields
-        if (!client_id || !service_type || !carrier || !plan_amount) {
-            return res.status(400).json({ error: 'Missing required fields: client_id, service_type, carrier, plan_amount' });
-        }
-
-        if (!(await belongsToTenant('clients', client_id, req.user.tenant_id))) {
-            return res.status(404).json({ error: 'Client not found' });
-        }
-
-        const result = await pool.query(
-            `INSERT INTO subscriptions 
-             (tenant_id, client_id, service_type, carrier, plan_amount, payment_due_day, status)
-             VALUES ($1, $2, $3, $4, $5, $6, 'Unpaid')
-             RETURNING *`,
-            [req.user.tenant_id, client_id, service_type, carrier, plan_amount, payment_due_day]
-        );
-
-        console.log('Subscription created successfully:', result.rows[0]);
-        res.status(201).json(result.rows[0]);
-    } catch (err) {
-        console.error('Error creating subscription:', err);
-        res.status(500).json({ error: 'Could not create subscription', details: err instanceof Error ? err.message : 'Unknown error' });
-    }
-};
-
-// Update an existing Subscription
-const updateSubscription = async (req: AuthRequest, res: Response) => {
-    try {
-        if (!req.user) return res.status(401).json({ error: 'Unauthorized' });
-        const { id } = req.params;
-        const { plan_amount, is_active, status } = req.body;
-
-        const result = await pool.query(
-            `UPDATE subscriptions 
-             SET plan_amount = COALESCE($1, plan_amount),
-                 is_active = COALESCE($2, is_active),
-                 status = COALESCE($3, status)
-             WHERE id = $4 AND tenant_id = $5
-             RETURNING *`,
-            [plan_amount, is_active, status, id, req.user.tenant_id]
-        );
-
-        if (result.rows.length === 0) {
-            return res.status(404).json({ error: 'Subscription not found' });
-        }
-
-        res.json(result.rows[0]);
-    } catch (err) {
-        res.status(500).json({ error: 'Update failed' });
-    }
-};
-
-export default { 
-    getClientSubscriptions, 
-    createSubscription, 
-    updateSubscription 
+export default {
+    getClientSubscriptions,
+    getSubscription,
+    getSubscriptionPin,
+    createSubscription,
+    updateSubscription,
 };

@@ -12,7 +12,7 @@
     "db:migrate:prod": "node ./dist/db/migrate.cli.js",
     "db:reset": "tsx ./src/db/reset.ts",
     "store:create": "tsx ./src/scripts/createStore.ts",
-    "test:api": "node test/api/repairs.api.mjs"
+    "test:api": "node test/api/repairs.api.mjs && node test/api/billPayments.api.mjs"
   },
   "keywords": [],
   "author": "",
