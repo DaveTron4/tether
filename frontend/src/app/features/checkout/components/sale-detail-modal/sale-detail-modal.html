@@ -1,0 +1,125 @@
+<div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="sale-title">
+  <div class="my-4 w-full max-w-3xl rounded-lg bg-white shadow-xl">
+    <div class="flex items-center justify-between border-b border-gray-200 px-6 py-4">
+      <div>
+        <h2 id="sale-title" class="text-xl font-semibold text-gray-900">
+          {{ isRefund() ? 'Refund' : 'Receipt' }} #{{ sale()?.receipt_number }}
+        </h2>
+        @if (sale(); as s) {
+          <p class="text-sm text-gray-500">
+            {{ s.created_at | date: 'MMM d, y, h:mm a' }} · {{ s.payment_method }}
+            @if (s.employee_name) { · by {{ s.employee_name }} }
+            @if (s.client_name) { · <a [routerLink]="['/clients', s.client_id]" class="text-primary hover:underline" (click)="close.emit()">{{ s.client_name }}</a> }
+          </p>
+        }
+      </div>
+      <button type="button" aria-label="Close" (click)="close.emit()" class="text-2xl leading-none text-gray-500 hover:text-gray-900">&times;</button>
+    </div>
+
+    <div class="space-y-4 px-6 py-5">
+      @if (error()) { <div class="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700" role="alert">{{ error() }}</div> }
+
+      @if (sale(); as s) {
+        @if (s.refund_of_sale_id) {
+          <p class="rounded-lg bg-red-50 p-3 text-sm text-red-800">Refund of receipt #{{ s.refund_of_receipt_number }}@if (s.note) { · {{ s.note }} }</p>
+        } @else if (s.note) {
+          <p class="text-sm text-gray-600">Note: {{ s.note }}</p>
+        }
+
+        <div class="overflow-x-auto rounded-lg border border-gray-200">
+          <table class="w-full text-left text-sm">
+            <thead class="bg-gray-50 text-xs uppercase text-gray-500">
+              <tr>
+                <th class="px-3 py-2">Item</th>
+                <th class="px-3 py-2 text-center">Qty</th>
+                <th class="px-3 py-2 text-right">Price</th>
+                <th class="px-3 py-2 text-right">Total</th>
+                @if (refunding()) { <th class="px-3 py-2 text-center">Refund</th> }
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-100">
+              @for (i of s.items; track i.id) {
+                <tr>
+                  <td class="px-3 py-2">
+                    <span class="font-medium">{{ i.description }}</span>
+                    @if (i.imei) { <span class="block font-mono text-xs text-gray-500">IMEI {{ i.imei }}</span> }
+                    @if (i.repair_ticket_id && !s.refund_of_sale_id) { <a [routerLink]="['/repairs', i.repair_ticket_id]" class="block text-xs text-primary hover:underline" (click)="close.emit()">Open ticket</a> }
+                    @if (i.refunded_quantity > 0) { <span class="block text-xs text-red-700">{{ i.refunded_quantity }} refunded</span> }
+                  </td>
+                  <td class="px-3 py-2 text-center">{{ i.quantity }}</td>
+                  <td class="px-3 py-2 text-right">
+                    {{ money(i.price_at_sale) }}
+                    @if (i.list_price && Number(i.list_price) > Number(i.price_at_sale)) { <s class="block text-xs text-gray-400">{{ money(i.list_price) }}</s> }
+                  </td>
+                  <td class="px-3 py-2 text-right">{{ money(i.line_total) }}</td>
+                  @if (refunding()) {
+                    <td class="px-3 py-2 text-center">
+                      @if (left(i) > 0) {
+                        @if (left(i) === 1) {
+                          <input type="checkbox" [checked]="quantities()[i.id] === 1" (change)="setQuantity(i, $any($event.target).checked ? 1 : 0)" [attr.aria-label]="'Refund ' + i.description" />
+                        } @else {
+                          <input type="number" min="0" [max]="left(i)" class="w-16 py-1 text-center" [value]="quantities()[i.id] ?? 0"
+                                 (change)="setQuantity(i, +$any($event.target).value)" [attr.aria-label]="'How many ' + i.description + ' to refund'" />
+                          <span class="block text-xs text-gray-500">of {{ left(i) }}</span>
+                        }
+                      } @else { <span class="text-xs text-gray-400">—</span> }
+                    </td>
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <table class="ml-auto w-64 text-sm">
+          <tr><td class="text-gray-600">Subtotal</td><td class="text-right">{{ money(s.subtotal) }}</td></tr>
+          <tr><td class="text-gray-600">Tax</td><td class="text-right">{{ money(s.tax_amount) }}</td></tr>
+          <tr class="text-lg font-bold"><td>Total</td><td class="text-right">{{ money(s.total_amount) }}</td></tr>
+        </table>
+
+        @if (s.refunds.length > 0) {
+          <div>
+            <p class="mb-1 text-xs font-semibold uppercase text-gray-500">Refunds</p>
+            @for (r of s.refunds; track r.id) {
+              <p class="text-sm text-gray-700">Receipt #{{ r.receipt_number }} · {{ r.created_at | date: 'MMM d, h:mm a' }} · {{ money(r.total_amount) }} {{ r.payment_method }}@if (r.note) { · {{ r.note }} }</p>
+            }
+          </div>
+        }
+
+        @if (refunding()) {
+          <div class="space-y-3 rounded-lg border border-red-200 bg-red-50/50 p-4">
+            <p class="text-sm text-gray-700">Phones and products go back in stock. Repair payments come off the ticket.</p>
+            <div class="grid gap-3 sm:grid-cols-2">
+              <label class="field">Refund by
+                <select [value]="method()" (change)="method.set($any($event.target).value)">
+                  @for (m of paymentMethods(); track m) { <option [value]="m">{{ m }}</option> }
+                </select>
+              </label>
+              <label class="field">Reason
+                <input [value]="reason()" (input)="reason.set($any($event.target).value)" placeholder="e.g. Changed mind, defective" maxlength="500" />
+              </label>
+            </div>
+            <div class="flex items-center justify-between gap-3">
+              <p class="font-semibold">About {{ money(refundEstimateCents() / 100) }} back</p>
+              <div class="flex gap-2">
+                <button type="button" class="btn-outline" (click)="refunding.set(false)">Cancel</button>
+                <button type="button" class="btn-danger-outline" [disabled]="saving() || refundCount() === 0" (click)="submitRefund()">
+                  {{ saving() ? 'Saving…' : 'Refund ' + refundCount() + ' item' + (refundCount() === 1 ? '' : 's') }}
+                </button>
+              </div>
+            </div>
+          </div>
+        }
+
+        <div class="flex justify-end gap-2 border-t border-gray-200 pt-4">
+          @if (isAdmin() && !isRefund() && refundable().length > 0 && !refunding()) {
+            <button type="button" class="btn-danger-outline" (click)="startRefund()">Refund…</button>
+          }
+          <button type="button" class="btn-outline" (click)="print()">Print receipt</button>
+        </div>
+      } @else if (!error()) {
+        <p class="py-8 text-center text-gray-500">Loading…</p>
+      }
+    </div>
+  </div>
+</div>

@@ -1,0 +1,312 @@
+<div class="mx-auto flex w-full max-w-7xl flex-col gap-5 p-6">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h1 class="text-2xl font-bold text-gray-900">Checkout</h1>
+      <p class="text-sm text-gray-500">Scan a phone's IMEI or a product barcode. Card payments run on your card terminal.</p>
+    </div>
+    @if (lastSale(); as s) {
+      <button type="button" class="btn-outline" (click)="reprintLast()">Reprint receipt #{{ s.receipt_number }}</button>
+    }
+  </div>
+
+  <div class="tab-nav" role="tablist">
+    <button type="button" role="tab" class="tab-button" [class.active]="view() === 'register'" [attr.aria-selected]="view() === 'register'" (click)="showView('register')">Register</button>
+    <button type="button" role="tab" class="tab-button" [class.active]="view() === 'sales'" [attr.aria-selected]="view() === 'sales'" (click)="showView('sales')">Sales</button>
+    @if (isAdmin()) {
+      <button type="button" role="tab" class="tab-button" [class.active]="view() === 'setup'" [attr.aria-selected]="view() === 'setup'" (click)="showView('setup')">Setup</button>
+    }
+  </div>
+
+  @if (notice()) {
+    <div class="flex items-start justify-between gap-3 rounded-lg border border-green-200 bg-green-50 p-3 text-green-800" role="status">
+      <span class="font-medium">{{ notice() }}</span>
+      <button type="button" aria-label="Dismiss" (click)="notice.set(null)">&times;</button>
+    </div>
+  }
+  @if (error()) {
+    <div class="flex items-start justify-between gap-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700" role="alert">
+      {{ error() }} <button type="button" aria-label="Dismiss" (click)="error.set(null)">&times;</button>
+    </div>
+  }
+
+  @switch (view()) {
+    @case ('register') {
+      <div class="grid gap-5 lg:grid-cols-3">
+        <!-- ============ SCAN + CART ============ -->
+        <div class="flex flex-col gap-4 lg:col-span-2">
+          <div class="relative">
+            <form (submit)="$event.preventDefault(); onScan()">
+              <label class="field">Scan or search
+                <input #scan type="search" autocomplete="off" autofocus class="py-3 text-lg"
+                       placeholder="IMEI, barcode or product name…" aria-label="Scan IMEI or barcode"
+                       [value]="code()" (input)="code.set($any($event.target).value); scanMessage.set(null)" />
+              </label>
+            </form>
+            @if (matches().length > 0) {
+              <ul class="absolute z-20 mt-1 w-full divide-y divide-gray-100 rounded-lg border border-gray-200 bg-white shadow-lg">
+                @for (p of matches(); track p.id) {
+                  <li>
+                    <button type="button" class="flex w-full items-center justify-between gap-3 px-4 py-2 text-left hover:bg-gray-50" (click)="pickProduct(p)">
+                      <span>
+                        <span class="font-medium text-gray-900">{{ p.name }}</span>
+                        <span class="block text-xs text-gray-500">{{ p.track_imei ? 'Pick a phone' : (p.barcode ?? p.category) }}</span>
+                      </span>
+                      <span class="text-right text-sm">
+                        {{ money(p.price) }}
+                        <span class="block text-xs" [class.text-amber-700]="p.stock_quantity < 1" [class.text-gray-500]="p.stock_quantity >= 1">{{ p.stock_quantity }} in stock</span>
+                      </span>
+                    </button>
+                  </li>
+                }
+              </ul>
+            }
+            @if (looking()) { <p class="mt-1 text-sm text-gray-500">Looking up…</p> }
+            @if (scanMessage()) { <p class="mt-1 text-sm font-medium text-amber-800" role="alert">{{ scanMessage() }}</p> }
+          </div>
+
+          @if (pickFrom(); as pick) {
+            <div class="panel">
+              <div class="mb-2 flex items-center justify-between">
+                <p class="font-semibold text-gray-900">Which {{ pick.product.name }}?</p>
+                <button type="button" class="text-sm text-gray-500 hover:underline" (click)="pickFrom.set(null); focusScan()">Cancel</button>
+              </div>
+              <p class="mb-2 text-sm text-gray-500">Scan the phone's IMEI, or pick it here:</p>
+              <div class="grid gap-2 sm:grid-cols-2">
+                @for (u of pick.units; track u.id) {
+                  <button type="button" class="choice" (click)="addUnit(u, pick.product)">
+                    <span class="font-mono text-sm">{{ u.imei }}</span>
+                    <span class="block text-xs text-gray-600">{{ unitDetails(u) }} · {{ money(u.sale_price) }}</span>
+                  </button>
+                }
+              </div>
+            </div>
+          }
+
+          <div class="overflow-x-auto rounded-lg border border-gray-200 bg-white">
+            <table class="w-full text-left text-sm">
+              <thead class="bg-gray-50 text-xs uppercase text-gray-500">
+                <tr>
+                  <th class="px-3 py-2">Item</th>
+                  <th class="px-3 py-2 text-center">Qty</th>
+                  <th class="px-3 py-2 text-right">Price</th>
+                  <th class="px-3 py-2 text-right">Total</th>
+                  <th class="px-3 py-2"></th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-gray-100">
+                @for (l of cart(); track l.key) {
+                  <tr>
+                    <td class="px-3 py-2">
+                      <span class="font-medium text-gray-900">{{ l.description }}</span>
+                      @if (l.detail) { <span class="block text-xs text-gray-500" [class.font-mono]="l.kind === 'product'">{{ l.detail }}</span> }
+                      @if (!l.taxable && l.kind !== 'repair') { <span class="block text-xs text-gray-500">No tax</span> }
+                    </td>
+                    <td class="px-3 py-2 text-center">
+                      @if (l.kind === 'product') {
+                        <div class="inline-flex items-center gap-1">
+                          <button type="button" class="h-7 w-7 rounded border border-gray-300" aria-label="One less" (click)="setQuantity(l, l.quantity - 1)">−</button>
+                          <input type="number" min="1" step="1" class="w-14 py-1 text-center" [attr.aria-label]="'Quantity of ' + l.description"
+                                 [value]="l.quantity" (change)="setQuantity(l, +$any($event.target).value)" />
+                          <button type="button" class="h-7 w-7 rounded border border-gray-300" aria-label="One more" (click)="setQuantity(l, l.quantity + 1)">+</button>
+                        </div>
+                      } @else { 1 }
+                    </td>
+                    <td class="px-3 py-2 text-right">
+                      <input type="number" min="0" step="0.01" class="w-24 py-1 text-right" [attr.aria-label]="'Price of ' + l.description"
+                             [value]="(l.priceCents / 100).toFixed(2)" (change)="setPrice(l, $any($event.target).value)" />
+                      @if (l.kind !== 'repair' && l.priceCents < l.listCents) {
+                        <span class="block text-xs text-green-700"><s class="text-gray-400">{{ money(l.listCents / 100) }}</s> −{{ money((l.listCents - l.priceCents) / 100) }}</span>
+                      }
+                    </td>
+                    <td class="px-3 py-2 text-right font-medium">{{ money((l.priceCents * l.quantity) / 100) }}</td>
+                    <td class="px-3 py-2 text-right">
+                      <button type="button" class="text-xl leading-none text-gray-400 hover:text-red-700" [attr.aria-label]="'Remove ' + l.description" (click)="removeLine(l)">&times;</button>
+                    </td>
+                  </tr>
+                } @empty {
+                  <tr><td colspan="5" class="px-3 py-10 text-center text-gray-500">Scan an item to start a sale.</td></tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- ============ CUSTOMER + PAYMENT ============ -->
+        <div class="flex flex-col gap-4">
+          <div class="panel">
+            <h2 class="panel-title">Customer <span class="normal-case tracking-normal text-gray-400">(optional)</span></h2>
+            @if (customer(); as c) {
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <a [routerLink]="['/clients', c.id]" class="font-semibold text-primary hover:underline">{{ c.full_name }}</a>
+                  @if (c.phone_number) { <p class="text-sm text-gray-600">{{ phone(c.phone_number) }}</p> }
+                </div>
+                <button type="button" class="text-sm text-gray-500 hover:underline" (click)="removeCustomer()">Remove</button>
+              </div>
+              @if (openRepairs().length > 0) {
+                <div class="mt-3 space-y-2">
+                  <p class="text-xs font-semibold uppercase text-gray-500">Repairs with a balance</p>
+                  @for (r of openRepairs(); track r.id) {
+                    <div class="flex items-center justify-between gap-2 rounded border border-gray-200 px-3 py-2 text-sm">
+                      <span>#{{ r.ticket_number }} {{ r.device_label }} <span class="block text-xs text-gray-500">{{ r.status }} · owes {{ money(r.balance) }}</span></span>
+                      @if (inCart(r)) { <span class="text-xs text-green-700">In sale</span> }
+                      @else { <button type="button" class="btn-outline px-2 py-1 text-xs" (click)="addRepairPayment(r)">+ Pay</button> }
+                    </div>
+                  }
+                </div>
+              }
+            } @else {
+              <input type="search" autocomplete="off" placeholder="Name or phone…" aria-label="Find customer" class="w-full"
+                     [value]="customerSearch()" (input)="customerSearch.set($any($event.target).value)" />
+              @if (customerMatches().length > 0) {
+                <ul class="mt-2 divide-y divide-gray-100 rounded-lg border border-gray-200">
+                  @for (c of customerMatches(); track c.id) {
+                    <li><button type="button" class="w-full px-3 py-2 text-left text-sm hover:bg-gray-50" (click)="selectCustomer(c)">
+                      <span class="font-medium">{{ c.full_name }}</span> <span class="text-gray-500">{{ phone(c.phone_number) }}</span>
+                    </button></li>
+                  }
+                </ul>
+              } @else if (customerSearch().trim().length >= 2) {
+                <p class="mt-2 text-sm text-gray-500">No customer found.</p>
+              }
+              <p class="mt-2 text-xs text-gray-500">Add a customer to take a repair payment or to save a phone they buy to their devices.</p>
+            }
+          </div>
+
+          <div class="panel space-y-4">
+            <table class="w-full text-sm">
+              <tr><td class="py-0.5 text-gray-600">Subtotal</td><td class="text-right">{{ money(subtotalCents() / 100) }}</td></tr>
+              @if (discountCents() > 0) { <tr><td class="py-0.5 text-green-700">Discounts</td><td class="text-right text-green-700">−{{ money(discountCents() / 100) }}</td></tr> }
+              <tr><td class="py-0.5 text-gray-600">Tax ({{ taxPercent() }}%)</td><td class="text-right">{{ money(taxCents() / 100) }}</td></tr>
+              <tr class="text-2xl font-bold"><td class="pt-2">Total</td><td class="pt-2 text-right">{{ money(totalCents() / 100) }}</td></tr>
+            </table>
+
+            <div>
+              <p class="mb-1 text-sm font-medium text-gray-700">Paid with</p>
+              <div class="flex flex-wrap gap-2">
+                @for (m of paymentMethods(); track m) {
+                  <button type="button" class="choice" [class.choice-selected]="paymentMethod() === m" [attr.aria-pressed]="paymentMethod() === m" (click)="paymentMethod.set(m)">{{ m }}</button>
+                }
+              </div>
+            </div>
+
+            @if (paymentMethod() === 'Cash' && totalCents() > 0) {
+              <div>
+                <label class="field">Cash received
+                  <input type="number" min="0" step="0.01" placeholder="0.00" [value]="tendered() ?? ''"
+                         (input)="tendered.set($any($event.target).value === '' ? null : +$any($event.target).value)" />
+                </label>
+                <div class="mt-2 flex flex-wrap gap-2">
+                  @for (amt of quickCash(); track amt) {
+                    <button type="button" class="btn-outline px-3 py-1" (click)="tendered.set(amt)">${{ amt }}</button>
+                  }
+                </div>
+                @if (changeCents() !== null) {
+                  @if (changeCents()! >= 0) {
+                    <p class="mt-2 text-xl font-bold text-green-700">Change: {{ money(changeCents()! / 100) }}</p>
+                  } @else {
+                    <p class="mt-2 font-semibold text-red-700">Short by {{ money(-changeCents()! / 100) }}</p>
+                  }
+                }
+              </div>
+            }
+
+            <label class="field">Note <span class="font-normal text-gray-500">(optional)</span>
+              <input [value]="note()" (input)="note.set($any($event.target).value)" maxlength="500" />
+            </label>
+
+            <label class="flex items-center gap-2 text-sm text-gray-700">
+              <input type="checkbox" [checked]="printReceipt()" (change)="setPrintReceipt($any($event.target).checked)" /> Print receipt
+            </label>
+
+            <button type="button" class="btn-primary-action w-full py-3 text-base" [disabled]="!canComplete()" (click)="complete()">
+              {{ completing() ? 'Saving…' : 'Complete sale · ' + money(totalCents() / 100) }}
+            </button>
+            @if (cart().length > 0) {
+              <button type="button" class="w-full text-sm text-gray-500 hover:underline" (click)="clearSale()">Clear sale</button>
+            }
+          </div>
+        </div>
+      </div>
+    }
+
+    @case ('sales') {
+      <!-- ============ SALES ============ -->
+      <div class="flex flex-wrap items-end gap-3">
+        <label class="field">Day
+          <input type="date" [value]="day()" (change)="onDayChange($any($event.target).value)" />
+        </label>
+        <label class="field min-w-64 flex-1">Search all sales
+          <input type="search" placeholder="Receipt # (e.g. #12), IMEI, customer, phone or item…" aria-label="Search sales"
+                 [value]="salesSearch()" (input)="onSalesSearch($any($event.target).value)" />
+        </label>
+      </div>
+
+      @if (!salesSearch()) {
+        <div class="grid grid-cols-2 gap-3 md:grid-cols-4">
+          <div class="panel"><p class="text-xs uppercase text-gray-500">Sales</p><p class="text-2xl font-bold">{{ dayTotals().count }}</p></div>
+          <div class="panel"><p class="text-xs uppercase text-gray-500">Net (after refunds)</p><p class="text-2xl font-bold">{{ money(dayTotals().net / 100) }}</p></div>
+          <div class="panel"><p class="text-xs uppercase text-gray-500">Tax collected</p><p class="text-2xl font-bold">{{ money(dayTotals().tax / 100) }}</p></div>
+          <div class="panel">
+            <p class="text-xs uppercase text-gray-500">By method</p>
+            @for (m of dayTotals().byMethod; track m[0]) { <p class="text-sm"><span class="text-gray-600">{{ m[0] }}</span> <span class="float-right font-semibold">{{ money(m[1] / 100) }}</span></p> }
+            @empty { <p class="text-sm text-gray-400">—</p> }
+          </div>
+        </div>
+      }
+
+      <div class="overflow-x-auto rounded-lg border border-gray-200 bg-white">
+        <table class="w-full text-left text-sm">
+          <thead class="bg-gray-50 text-xs uppercase text-gray-500">
+            <tr>
+              <th class="px-3 py-2">#</th>
+              <th class="px-3 py-2">Time</th>
+              <th class="px-3 py-2">Items</th>
+              <th class="px-3 py-2">Customer</th>
+              <th class="px-3 py-2">Paid with</th>
+              <th class="px-3 py-2 text-right">Total</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-gray-100">
+            @for (s of sales(); track s.id) {
+              <tr class="cursor-pointer hover:bg-gray-50" (click)="openSaleId.set(s.id)">
+                <td class="px-3 py-2 font-semibold"><button type="button" class="text-primary hover:underline" (click)="$event.stopPropagation(); openSaleId.set(s.id)">{{ s.receipt_number }}</button></td>
+                <td class="whitespace-nowrap px-3 py-2 text-gray-600">{{ s.created_at | date: (salesSearch() ? 'MMM d, h:mm a' : 'h:mm a') }}</td>
+                <td class="max-w-md px-3 py-2">
+                  @if (s.refund_of_sale_id) { <span class="status-badge mr-1 border-red-200 bg-red-50 text-red-700">Refund of #{{ s.refund_of_receipt_number }}</span> }
+                  <span class="text-gray-800">{{ s.summary }}</span>
+                </td>
+                <td class="px-3 py-2">{{ s.client_name ?? '—' }}</td>
+                <td class="px-3 py-2">{{ s.payment_method }}</td>
+                <td class="px-3 py-2 text-right font-medium" [class.text-red-700]="Number(s.total_amount) < 0">{{ money(s.total_amount) }}</td>
+              </tr>
+            } @empty {
+              <tr><td colspan="6" class="px-3 py-8 text-center text-gray-500">
+                {{ salesLoading() ? 'Loading…' : (salesSearch() ? 'No sales match.' : 'No sales on this day.') }}
+              </td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+
+    @case ('setup') {
+      <!-- ============ SETUP (admins) ============ -->
+      <form class="panel max-w-lg space-y-4" (submit)="$event.preventDefault(); saveTaxRate()">
+        <h2 class="panel-title">Sales tax</h2>
+        <label class="field">Tax rate (%)
+          <input type="number" min="0" max="25" step="0.001" [value]="taxDraft() ?? ''" (input)="taxDraft.set($any($event.target).value === '' ? null : +$any($event.target).value)" />
+          <span class="font-normal text-gray-500">Your combined state and local rate, e.g. 8.9. Added to taxable products; repair payments aren't taxed. Turn tax off for a product in Inventory.</span>
+        </label>
+        <div class="flex justify-end">
+          <button type="submit" class="btn-primary-action" [disabled]="savingSetup() || taxDraft() === null">Save</button>
+        </div>
+      </form>
+    }
+  }
+</div>
+
+@if (openSaleId(); as id) {
+  <app-sale-detail-modal [saleId]="id" [isAdmin]="isAdmin()" [paymentMethods]="paymentMethods()"
+                         (refunded)="onRefunded($event)" (close)="openSaleId.set(null)" />
+}

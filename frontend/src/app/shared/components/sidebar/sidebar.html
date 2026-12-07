@@ -16,8 +16,14 @@
             </a>
         </li>
         <li class="sidebar-item">
+            <a routerLink="/checkout" class="sidebar-btn" title="Checkout">
+                <lucide-icon name="shopping-cart" class="sidebar-icon" aria-hidden="true"></lucide-icon>
+                <span class="sidebar-label" [class.visible]="expanded">Checkout</span>
+            </a>
+        </li>
+        <li class="sidebar-item">
             <a routerLink="/inventory" class="sidebar-btn" title="Inventory">
-                <lucide-icon name="wrench" class="sidebar-icon" aria-hidden="true"></lucide-icon>
+                <lucide-icon name="package" class="sidebar-icon" aria-hidden="true"></lucide-icon>
                 <span class="sidebar-label" [class.visible]="expanded">Inventory</span>
             </a>
         </li>

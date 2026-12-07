@@ -1,0 +1,63 @@
+@if (error()) {
+  <p class="screen-only p-6 text-red-700">{{ error() }}</p>
+}
+
+@if (sale(); as s) {
+  @if (!autoprint) {
+    <div class="screen-only toolbar">
+      <span>Print preview ({{ paperWidth() }}mm paper)</span>
+      <button type="button" (click)="print()">Print</button>
+    </div>
+  }
+
+  <section class="slip" [style.width.mm]="paperWidth() - 8">
+    <header class="center">
+      <p class="store-name">{{ settings()?.store?.store_name }}</p>
+      @if (storeAddress()) { <p>{{ storeAddress() }}</p> }
+      @if (settings()?.store?.contact_phone) { <p>{{ settings()?.store?.contact_phone }}</p> }
+    </header>
+
+    <hr />
+    @if (s.refund_of_sale_id) {
+      <p class="center title">REFUND</p>
+      <p class="center">Refund of receipt #{{ s.refund_of_receipt_number }}</p>
+    } @else {
+      <p class="center title">SALES RECEIPT</p>
+    }
+    <p class="center">Receipt #{{ s.receipt_number }}</p>
+    <p class="center">{{ s.created_at | date: 'MMM d, y, h:mm a' }}</p>
+    @if (s.client_name) { <p class="center">Customer: {{ s.client_name }}</p> }
+    <hr />
+
+    <table class="totals">
+      @for (i of s.items; track i.id) {
+        <tr>
+          <td>
+            {{ i.quantity > 1 ? i.quantity + ' × ' : '' }}{{ i.description }}
+            @if (i.imei) { <br /><span class="mono small">IMEI {{ i.imei }}</span> }
+            @if (i.carrier_lock) { <br /><span class="small">{{ i.carrier_lock }}</span> }
+            @if (i.quantity > 1) { <br /><span class="small">{{ money(i.price_at_sale) }} each</span> }
+            @if (i.list_price && Number(i.list_price) > Number(i.price_at_sale) && Number(i.price_at_sale) >= 0) {
+              <br /><span class="small">Was {{ money(i.list_price) }}</span>
+            }
+          </td>
+          <td class="right" style="vertical-align: top">{{ money(i.line_total) }}</td>
+        </tr>
+      }
+    </table>
+    <hr />
+
+    <table class="totals">
+      <tr><td>Subtotal</td><td class="right">{{ money(s.subtotal) }}</td></tr>
+      <tr><td>Tax</td><td class="right">{{ money(s.tax_amount) }}</td></tr>
+      <tr class="strong"><td>{{ s.refund_of_sale_id ? 'Total refunded' : 'Total' }}</td><td class="right">{{ money(s.total_amount) }}</td></tr>
+      <tr><td>{{ s.refund_of_sale_id ? 'Refunded by' : 'Paid with' }}</td><td class="right">{{ s.payment_method }}</td></tr>
+      @if (savings() > 0) { <tr><td>You saved</td><td class="right">{{ money(savings()) }}</td></tr> }
+    </table>
+    <hr />
+
+    @if (s.refund_of_sale_id && s.note) { <p class="small">Reason: {{ s.note }}</p> }
+    @if (s.employee_name) { <p class="small">Served by {{ s.employee_name }}</p> }
+    @if (settings()?.receipt_footer) { <p class="center small">{{ settings()?.receipt_footer }}</p> }
+  </section>
+}

@@ -6,7 +6,6 @@ import { PricingPage } from './features/auth/pages/pricing-page/pricing-page';
 import { SignupPage } from './features/auth/pages/signup-page/signup-page';
 import { SignupSuccess } from './features/auth/pages/signup-success/signup-success';
 import { SignupCancel } from './features/auth/pages/signup-cancel/signup-cancel';
-import { InventoryDashboard } from './features/inventory/pages/inventory-dashboard/inventory-dashboard';
 import { EmployeeList } from './features/employees/pages/employee-list/employee-list';
 // import { NotFoundPage } from './shared/pages/not-found/not-found';
 
@@ -27,6 +26,11 @@ export const routes: Routes = [
     {
         path: 'print/repairs/:id',
         loadComponent: () => import('./features/repairs/pages/repair-print/repair-print').then((m) => m.RepairPrint),
+        canActivate: [authGuard],
+    },
+    {
+        path: 'print/sales/:id',
+        loadComponent: () => import('./features/checkout/pages/sale-receipt-print/sale-receipt-print').then((m) => m.SaleReceiptPrint),
         canActivate: [authGuard],
     },
     {
@@ -59,9 +63,17 @@ export const routes: Routes = [
         canActivate: [authGuard],
         children: [
             // =====================
-            // Inventory routes
+            // Checkout (the register) and inventory
             // ====================
-            { path: 'inventory', component: InventoryDashboard },
+            {
+                path: 'checkout',
+                loadComponent: () => import('./features/checkout/pages/checkout/checkout').then((m) => m.Checkout),
+                canActivate: [featureGuard('sales')],
+            },
+            {
+                path: 'inventory',
+                loadComponent: () => import('./features/inventory/pages/inventory-dashboard/inventory-dashboard').then((m) => m.InventoryDashboard),
+            },
         
             // =====================
             // CRM routes
@@ -102,7 +114,7 @@ export const routes: Routes = [
             // =====================
             // Default route
             // ====================
-            { path: '', redirectTo: '/inventory', pathMatch: 'full' },
+            { path: '', redirectTo: '/checkout', pathMatch: 'full' },
         ]
     },
 

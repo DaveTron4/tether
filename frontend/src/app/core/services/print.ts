@@ -15,6 +15,10 @@ export class PrintService {
     this.printUrl(`/print/bill-payments/${paymentId}?autoprint=1`);
   }
 
+  printSaleReceipt(saleId: number) {
+    this.printUrl(`/print/sales/${saleId}?autoprint=1`);
+  }
+
   private printUrl(url: string) {
     // Only one print frame at a time: drop the previous one
     if (this.frame) this.frame.parentNode?.removeChild(this.frame);

@@ -1,1 +1,69 @@
-<p>product-form-modal works!</p>
+<div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="product-title">
+  <div class="my-4 w-full max-w-xl rounded-lg bg-white shadow-xl">
+    <div class="flex items-center justify-between border-b border-gray-200 px-6 py-4">
+      <h2 id="product-title" class="text-xl font-semibold text-gray-900">{{ product() ? 'Edit product' : 'Add product' }}</h2>
+      <button type="button" aria-label="Close" (click)="close.emit()" class="text-2xl leading-none text-gray-500 hover:text-gray-900">&times;</button>
+    </div>
+
+    <form [formGroup]="form" (ngSubmit)="onSubmit()" novalidate class="space-y-4 px-6 py-5">
+      <label class="field">Name
+        <input formControlName="name" placeholder="e.g. iPhone 15 clear case" autofocus />
+      </label>
+
+      <div class="grid grid-cols-2 gap-3">
+        <label class="field">Barcode / SKU
+          <input formControlName="barcode" placeholder="Scan the box" autocomplete="off" />
+        </label>
+        <label class="field">Category
+          <select formControlName="category">
+            @for (c of categories; track c) { <option [value]="c">{{ c }}</option> }
+          </select>
+        </label>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3">
+        <label class="field">Price
+          <input type="number" min="0" step="0.01" formControlName="price" placeholder="0.00" />
+        </label>
+        <label class="field">Cost <span class="font-normal text-gray-500">(what you paid, optional)</span>
+          <input type="number" min="0" step="0.01" formControlName="cost" placeholder="0.00" />
+        </label>
+      </div>
+
+      <fieldset class="rounded-lg border border-gray-200 p-3">
+        <legend class="px-1 text-sm font-medium text-gray-700">How stock is counted</legend>
+        <label class="flex items-start gap-2 text-sm">
+          <input type="radio" [value]="false" formControlName="track_imei" class="mt-1" />
+          <span><span class="font-medium">By quantity</span> <span class="block text-gray-500">Cases, chargers, parts…</span></span>
+        </label>
+        <label class="mt-2 flex items-start gap-2 text-sm">
+          <input type="radio" [value]="true" formControlName="track_imei" class="mt-1" />
+          <span><span class="font-medium">Each one by IMEI or serial</span> <span class="block text-gray-500">Phones and devices: scan the IMEI when it arrives and when it sells.</span></span>
+        </label>
+        @if (product()) { <p class="mt-2 text-xs text-gray-500">This can't be changed once the product is added.</p> }
+      </fieldset>
+
+      <div class="grid grid-cols-2 gap-3">
+        @if (!product() && !form.controls.track_imei.value) {
+          <label class="field">In stock now
+            <input type="number" min="0" step="1" formControlName="stock_quantity" />
+          </label>
+        }
+        <label class="field">Low stock alert at
+          <input type="number" min="0" step="1" formControlName="min_stock_level" />
+        </label>
+      </div>
+
+      <label class="flex items-center gap-2 text-sm text-gray-700">
+        <input type="checkbox" formControlName="is_taxable" /> Charge sales tax
+      </label>
+
+      @if (error()) { <p class="text-sm text-red-700" role="alert">{{ error() }}</p> }
+
+      <div class="flex justify-end gap-2 border-t border-gray-200 pt-4">
+        <button type="button" class="btn-outline" (click)="close.emit()">Cancel</button>
+        <button type="submit" class="btn-primary-action" [disabled]="saving()">{{ saving() ? 'Saving…' : 'Save' }}</button>
+      </div>
+    </form>
+  </div>
+</div>

@@ -95,7 +95,7 @@ export class RepairDetail {
     const q = this.partSearch().trim().toLowerCase();
     if (!q) return [];
     return this.products()
-      .filter((p) => p.name.toLowerCase().includes(q) || p.barcode.toLowerCase().includes(q))
+      .filter((p) => !p.track_imei && (p.name.toLowerCase().includes(q) || (p.barcode ?? '').toLowerCase().includes(q)))
       .slice(0, 8);
   });
 
@@ -188,14 +188,14 @@ export class RepairDetail {
   // ---------- parts ----------
   addPart(product: Product) {
     this.partSearch.set('');
-    this.run(this.repairService.addPart(this.id, product.id!, 1), `${product.name} added`, () => this.refreshProducts());
+    this.run(this.repairService.addPart(this.id, product.id, 1), `${product.name} added`, () => this.refreshProducts());
   }
 
   /** A barcode scanner types the code then Enter: add the exact match straight away */
   onPartSearchEnter(event: Event) {
     event.preventDefault();
     const q = this.partSearch().trim().toLowerCase();
-    const exact = this.products().find((p) => p.barcode.toLowerCase() === q);
+    const exact = this.products().find((p) => !p.track_imei && p.barcode?.toLowerCase() === q);
     const pick = exact ?? (this.partMatches().length === 1 ? this.partMatches()[0] : null);
     if (pick) this.addPart(pick);
   }

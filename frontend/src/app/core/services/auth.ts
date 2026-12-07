@@ -45,7 +45,7 @@ export class AuthService {
 
         this.currentUser.set(response.user);
 
-        const returnUrl = this.router.routerState.snapshot.root.queryParams['returnUrl'] || '/inventory';
+        const returnUrl = this.router.routerState.snapshot.root.queryParams['returnUrl'] || '/checkout';
         this.router.navigateByUrl(returnUrl);
       })
     );

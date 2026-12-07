@@ -1,11 +1,159 @@
-import { Component } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Subject, debounceTime } from 'rxjs';
+import { AuthService } from '../../../../core/services/auth';
+import { ProductService } from '../../../../core/services/product';
+import { PRODUCT_CATEGORIES, Product } from '../../../../shared/models/product.interface';
+import { apiError, money } from '../../../../shared/utils/format';
+import { ProductFormModal } from '../../components/product-form-modal/product-form-modal';
+import { ProductUnitsModal } from '../../components/product-units-modal/product-units-modal';
 
+// Inventory: what's on the shelf. Everyone can look; admins add products, receive stock and phones.
 @Component({
   selector: 'app-inventory-dashboard',
-  imports: [],
+  imports: [ProductFormModal, ProductUnitsModal],
   templateUrl: './inventory-dashboard.html',
-  styleUrl: './inventory-dashboard.css',
 })
 export class InventoryDashboard {
+  private productService = inject(ProductService);
+  private authService = inject(AuthService);
+  private destroyRef = inject(DestroyRef);
 
+  money = money;
+  categories = PRODUCT_CATEGORIES;
+
+  isAdmin = computed(() => ['admin', 'superadmin'].includes(this.authService.currentUser()?.role ?? ''));
+
+  products = signal<Product[]>([]);
+  loading = signal(false);
+  error = signal<string | null>(null);
+  notice = signal<string | null>(null);
+
+  search = signal('');
+  category = signal('');
+  lowStockOnly = signal(false);
+  showArchived = signal(false);
+  private search$ = new Subject<void>();
+
+  // Filter by category and low stock on the screen; search goes to the server (names, barcodes)
+  shown = computed(() =>
+    this.products().filter(
+      (p) => (!this.category() || p.category === this.category()) && (!this.lowStockOnly() || this.isLow(p))
+    )
+  );
+  lowCount = computed(() => this.products().filter((p) => p.is_active && this.isLow(p)).length);
+  stockValue = computed(() =>
+    this.products().filter((p) => p.is_active).reduce((sum, p) => sum + Math.round(Number(p.cost ?? 0) * 100) * p.stock_quantity, 0) / 100
+  );
+  usedCategories = computed(() => {
+    const seen = new Set(this.products().map((p) => p.category));
+    return [...this.categories.filter((c) => seen.has(c)), ...[...seen].filter((c) => !this.categories.includes(c))];
+  });
+
+  // Modals
+  editing = signal<Product | 'new' | null>(null);
+  unitsOf = signal<Product | null>(null);
+  unitsReceive = signal(false);
+  stockOf = signal<Product | null>(null);
+  stockMode = signal<'add' | 'set'>('add');
+  stockQty = signal<number | null>(null);
+  stockSaving = signal(false);
+
+  ngOnInit() {
+    this.load();
+    this.search$.pipe(debounceTime(300), takeUntilDestroyed(this.destroyRef)).subscribe(() => this.load());
+  }
+
+  isLow(p: Product) {
+    return p.stock_quantity <= p.min_stock_level;
+  }
+
+  load() {
+    this.loading.set(true);
+    this.productService.getProducts({ q: this.search(), includeInactive: this.showArchived() }).subscribe({
+      next: (rows) => {
+        this.products.set(rows);
+        this.loading.set(false);
+      },
+      error: (err) => {
+        this.loading.set(false);
+        this.error.set(apiError(err, 'Could not load inventory.'));
+      },
+    });
+  }
+
+  onSearch(value: string) {
+    this.search.set(value);
+    this.search$.next();
+  }
+
+  toggleArchived(value: boolean) {
+    this.showArchived.set(value);
+    this.load();
+  }
+
+  // ---------- add / edit ----------
+
+  onSaved(p: Product) {
+    const isNew = this.editing() === 'new';
+    this.editing.set(null);
+    this.notice.set(isNew ? `Added ${p.name}.` : `Saved ${p.name}.`);
+    this.load();
+    // A new phone product has nothing in stock yet: go straight to receiving its phones
+    if (isNew && p.track_imei) this.openUnits(p, true);
+  }
+
+  archive(p: Product) {
+    if (!window.confirm(`Archive "${p.name}"? It disappears from inventory and checkout. Past sales keep it.`)) return;
+    this.productService.archiveProduct(p.id).subscribe({
+      next: () => {
+        this.notice.set(`Archived ${p.name}.`);
+        this.load();
+      },
+      error: (err) => this.error.set(apiError(err, 'Could not archive the product.')),
+    });
+  }
+
+  // ---------- phones by IMEI ----------
+
+  openUnits(p: Product, receive = false) {
+    this.unitsReceive.set(receive);
+    this.unitsOf.set(p);
+  }
+
+  onUnitsChanged(updated: Product | null) {
+    if (updated) this.products.update((rows) => rows.map((r) => (r.id === updated.id ? updated : r)));
+    else this.load();
+  }
+
+  // ---------- counted stock ----------
+
+  openStock(p: Product) {
+    this.stockOf.set(p);
+    this.stockMode.set('add');
+    this.stockQty.set(null);
+  }
+
+  saveStock() {
+    const p = this.stockOf();
+    const qty = Number(this.stockQty());
+    if (!p || !Number.isInteger(qty) || qty < 0 || (this.stockMode() === 'add' && qty === 0)) {
+      this.error.set('Enter a whole number.');
+      return;
+    }
+    this.stockSaving.set(true);
+    const change = this.stockMode() === 'add' ? { add: qty } : { set_quantity: qty };
+    this.productService.adjustStock(p.id, change).subscribe({
+      next: (updated) => {
+        this.stockSaving.set(false);
+        this.stockOf.set(null);
+        this.products.update((rows) => rows.map((r) => (r.id === updated.id ? updated : r)));
+        this.notice.set(`${updated.name}: ${updated.stock_quantity} in stock.`);
+      },
+      error: (err) => {
+        this.stockSaving.set(false);
+        this.error.set(apiError(err, 'Could not change the stock.'));
+      },
+    });
+  }
 }

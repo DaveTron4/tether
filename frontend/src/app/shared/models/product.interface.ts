@@ -1,20 +1,79 @@
+// Inventory. Money comes from the API as strings ("19.99").
+// Two kinds of products:
+//   * counted (cases, chargers, parts): stock_quantity goes up and down.
+//   * tracked by IMEI (phones): each phone is a ProductUnit; stock_quantity is how many are in stock.
 export interface Product {
-  id?: number;
-  tenant_id?: string;
-
+  id: number;
   name: string;
-  barcode: string;
-
-  category: 'Phone' | 'Case' | 'Charger' | 'Service' | string;
+  barcode: string | null;
+  category: string;
   is_generic: boolean;
-
-  price: number;
-  cost?: number;
-
+  price: string;
+  cost: string | null;
   stock_quantity: number;
   min_stock_level: number;
-
-  properties?: Record<string, any>;
-
-  created_at?: string;
+  properties: Record<string, unknown> | null;
+  track_imei: boolean;
+  is_taxable: boolean;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string | null;
 }
+
+export interface ProductInput {
+  name: string;
+  barcode?: string | null;
+  category?: string;
+  price: number;
+  cost?: number | null;
+  stock_quantity?: number;     // counted products only, when adding
+  min_stock_level?: number;
+  track_imei?: boolean;        // only when adding
+  is_taxable?: boolean;
+}
+
+export const PRODUCT_CATEGORIES = ['Phone', 'Tablet', 'Case', 'Screen protector', 'Charger', 'Cable', 'Audio', 'Part', 'Accessory', 'Service', 'Other'];
+
+export const UNIT_CONDITIONS = ['New', 'Open box', 'Like new', 'Good', 'Fair', 'Refurbished'];
+
+export type UnitStatus = 'in_stock' | 'sold' | 'removed';
+
+/** One phone (or other device) tracked by its IMEI or serial number */
+export interface ProductUnit {
+  id: number;
+  product_id: number;
+  product_name: string;
+  imei: string;
+  condition: string;
+  carrier_lock: string | null;
+  color: string | null;
+  storage: string | null;
+  cost: string | null;
+  price: string | null;        // this phone's own price, if different from the product's
+  sale_price: string;          // what it sells for (its own price or the product's)
+  notes: string | null;
+  status: UnitStatus;
+  received_at: string;
+  sold_at: string | null;
+  removed_reason: string | null;
+  sale_id: number | null;
+  receipt_number: number | null;
+}
+
+export interface ReceiveUnitsInput {
+  imeis: string[];
+  condition?: string;
+  carrier_lock?: string | null;
+  color?: string | null;
+  storage?: string | null;
+  cost?: number | null;
+  price?: number | null;
+}
+
+/** What a scanned or typed code is */
+export type LookupResult =
+  | { type: 'unit'; unit: ProductUnit; product: Product }
+  | { type: 'product_units'; product: Product; units: ProductUnit[] }
+  | { type: 'product'; product: Product }
+  | { type: 'sold_unit' | 'removed_unit'; unit: ProductUnit; message: string }
+  | { type: 'not_found'; message: string };
