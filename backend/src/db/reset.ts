@@ -195,6 +195,24 @@ const seedProductsTable = async () => {
         '{"brand": "Otterbox", "compatibility": "iPhone 15", "type": "Rugged"}'
     ]);
 
+    // 4. A repair part (screen) used on repair tickets
+    await pool.query(`
+        INSERT INTO products
+        (tenant_id, name, barcode, category, is_generic, price, cost, stock_quantity, min_stock_level, properties)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+    `, [
+        tenantId,
+        'iPhone 13 Screen (OLED)',
+        'PART-SCR-IP13',
+        'Part',
+        true,
+        89.00,
+        38.00,
+        6,
+        2,
+        '{"compatibility": "iPhone 13", "type": "Screen"}'
+    ]);
+
     console.log("🌱 Products seeded");
 };
 
@@ -291,11 +309,12 @@ const seedRepairTicketsTable = async () => {
     }
 
     await pool.query(
-        `INSERT INTO repair_tickets 
-        (tenant_id, client_id, issue_description, status, estimated_cost, parts_cost, labor_cost, charge_amount)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-        [tenantId, clientId, 'Screen cracked, touch unresponsive', 'In Progress', 149.00, 45.00, 30.00, 149.00]
+        `INSERT INTO repair_tickets
+        (tenant_id, ticket_number, client_id, issue_description, condition_notes, status, estimated_cost, charge_amount, promised_at)
+        VALUES ($1, 1, $2, $3, $4, $5, $6, $6, NOW() + INTERVAL '1 day')`,
+        [tenantId, clientId, 'Screen cracked, touch unresponsive', 'Scratches on the back glass', 'In Progress', 149.00]
     );
+    await pool.query('UPDATE store_settings SET next_repair_ticket_number = 2 WHERE tenant_id = $1', [tenantId]);
 
     console.log('🌱 Repair tickets seeded');
 };
