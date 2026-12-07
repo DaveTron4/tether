@@ -10,7 +10,6 @@ import { InventoryDashboard } from './features/inventory/pages/inventory-dashboa
 import { ClientDetail } from './features/crm/pages/client-detail/client-detail';
 import { ClientList } from './features/crm/pages/client-list/client-list';
 import { EmployeeList } from './features/employees/pages/employee-list/employee-list';
-import { Repairs } from './features/repairs/pages/repairs/repairs';
 // import { NotFoundPage } from './shared/pages/not-found/not-found';
 
 // Import Guards
@@ -24,6 +23,15 @@ import { MainLayout } from './core/layouts/main-layout/main-layout';
 import { AuthLayout } from './features/auth/layout/auth-layout/auth-layout';
 
 export const routes: Routes = [
+    // =====================
+    // Print pages (no app layout: just the slip, sized for the receipt printer)
+    // ====================
+    {
+        path: 'print/repairs/:id',
+        loadComponent: () => import('./features/repairs/pages/repair-print/repair-print').then((m) => m.RepairPrint),
+        canActivate: [authGuard],
+    },
+
     // =====================
     // Authentication routes (public)
     // ====================
@@ -66,7 +74,17 @@ export const routes: Routes = [
             // =====================
             // Repairs routes (Pro+ feature)
             // ====================
-            { path: 'repairs', component: Repairs, canActivate: [featureGuard('repairs')] },
+            // Loaded only when opened, to keep the app's first download small
+            {
+                path: 'repairs',
+                loadComponent: () => import('./features/repairs/pages/repairs/repairs').then((m) => m.Repairs),
+                canActivate: [featureGuard('repairs')],
+            },
+            {
+                path: 'repairs/:id',
+                loadComponent: () => import('./features/repairs/pages/repair-detail/repair-detail').then((m) => m.RepairDetail),
+                canActivate: [featureGuard('repairs')],
+            },
 
             // =====================
             // Default route

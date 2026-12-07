@@ -1,116 +1,228 @@
-import { Component, EventEmitter, Input, OnChanges, Output, SimpleChanges, inject } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { Component, EventEmitter, Input, Output, computed, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Client } from '../../models/client.interface';
 import { Device } from '../../models/device.interface';
-import { RepairTicket } from '../../models/repair.interface';
+import { RepairIntakeInput, RepairTicketDetail, Technician } from '../../models/repair.interface';
 import { ClientService } from '../../../core/services/client';
 import { DeviceService } from '../../../core/services/device';
 import { RepairService } from '../../../core/services/repair';
+import { StoreSettingsService } from '../../../core/services/store-settings';
+import { PrintService } from '../../../core/services/print';
+import { apiError, fromDateTimeLocal } from '../../utils/format';
 
+// Repair intake: customer (existing or new walk-in) → device (existing or new) → problem,
+// quote and deposit. Everything is saved in one request, so a failed intake leaves nothing half-created.
 @Component({
   selector: 'app-repair-form-modal',
-  imports: [CommonModule, ReactiveFormsModule],
+  imports: [ReactiveFormsModule],
   templateUrl: './repair-form-modal.html',
   styleUrl: './repair-form-modal.css',
 })
-export class RepairFormModal implements OnChanges {
+export class RepairFormModal {
+  /** Pre-select a customer (e.g. opened from the customer page) */
   @Input() clientId?: number;
+  /** Pre-select one of that customer's devices */
   @Input() deviceId?: number;
   @Output() close = new EventEmitter<void>();
-  @Output() submitted = new EventEmitter<RepairTicket>();
+  @Output() submitted = new EventEmitter<RepairTicketDetail>();
 
   private clientService = inject(ClientService);
   private deviceService = inject(DeviceService);
   private repairService = inject(RepairService);
+  private settingsService = inject(StoreSettingsService);
+  private printService = inject(PrintService);
 
-  clients: Client[] = [];
-  devices: Device[] = [];
-  loading = false;
-  error: string | null = null;
-  form = new FormGroup({
-    client_id: new FormControl<number | null>(null, Validators.required),
-    device_id: new FormControl<number | null>(null, Validators.required),
-    issue_description: new FormControl('', Validators.required),
-    status: new FormControl<RepairTicket['status']>('Intake', Validators.required),
-    estimated_cost: new FormControl<number | null>(0, [Validators.min(0)]),
-    parts_cost: new FormControl<number | null>(0, [Validators.min(0)]),
-    labor_cost: new FormControl<number | null>(0, [Validators.min(0)]),
-    charge_amount: new FormControl<number | null>(0, [Validators.min(0)]),
+  readonly deviceTypes = ['Phone', 'Tablet', 'Laptop', 'Watch', 'Game console', 'Other'];
+
+  clients = signal<Client[]>([]);
+  devices = signal<Device[]>([]);
+  technicians = signal<Technician[]>([]);
+  paymentMethods = computed(() => this.settingsService.settings()?.payment_methods ?? ['Cash', 'Card']);
+
+  // Customer step
+  customerMode = signal<'existing' | 'new'>('existing');
+  customerSearch = signal('');
+  selectedClient = signal<Client | null>(null);
+
+  // Device step: an existing device id, or 'new'
+  deviceChoice = signal<number | 'new' | null>(null);
+
+  saving = signal(false);
+  error = signal<string | null>(null);
+  printSlip = new FormControl(true, { nonNullable: true });
+
+  customerMatches = computed(() => {
+    const q = this.customerSearch().trim().toLowerCase();
+    if (!q) return [];
+    const digits = q.replace(/\D/g, '');
+    return this.clients()
+      .filter((c) =>
+        c.full_name.toLowerCase().includes(q) ||
+        (digits.length >= 3 && (c.phone_number ?? '').replace(/\D/g, '').includes(digits))
+      )
+      .slice(0, 8);
+  });
+
+  newClient = new FormGroup({
+    full_name: new FormControl('', { nonNullable: true }),
+    phone_number: new FormControl('', { nonNullable: true }),
+    email: new FormControl('', { nonNullable: true, validators: [Validators.email] }),
+  });
+
+  newDevice = new FormGroup({
+    device_type: new FormControl('Phone', { nonNullable: true }),
+    manufacturer: new FormControl('', { nonNullable: true }),
+    model: new FormControl('', { nonNullable: true }),
+    imei_serial: new FormControl('', { nonNullable: true }),
+    color: new FormControl('', { nonNullable: true }),
+    device_passcode: new FormControl('', { nonNullable: true }),
+  });
+
+  repair = new FormGroup({
+    issue_description: new FormControl('', { nonNullable: true }),
+    condition_notes: new FormControl('', { nonNullable: true }),
+    quoted_price: new FormControl<number | null>(null, [Validators.min(0)]),
+    promised_at: new FormControl('', { nonNullable: true }),
+    technician_id: new FormControl<number | null>(null),
+    deposit_amount: new FormControl<number | null>(null, [Validators.min(0)]),
+    deposit_method: new FormControl('Cash', { nonNullable: true }),
   });
 
   ngOnInit() {
     this.clientService.getClients().subscribe({
       next: (clients) => {
-        this.clients = clients.sort((a, b) => a.full_name.localeCompare(b.full_name));
-        this.setInitialSelections();
+        this.clients.set([...clients].sort((a, b) => a.full_name.localeCompare(b.full_name)));
+        if (this.clientId) {
+          const client = this.clients().find((c) => c.id === this.clientId);
+          if (client) this.selectClient(client);
+        }
       },
-      error: (err) => this.setError(err, 'Failed to load clients.'),
+      error: (err) => this.error.set(apiError(err, 'Could not load customers.')),
+    });
+    this.repairService.getTechnicians().subscribe({ next: (t) => this.technicians.set(t) });
+    this.settingsService.load().subscribe({
+      next: (s) => this.repair.controls.deposit_method.setValue(s.payment_methods[0] ?? 'Cash'),
     });
   }
 
-  ngOnChanges(changes: SimpleChanges) {
-    if (changes['clientId'] || changes['deviceId']) {
-      this.setInitialSelections();
+  // ---------- customer ----------
+  selectClient(client: Client) {
+    this.selectedClient.set(client);
+    this.customerSearch.set('');
+    this.devices.set([]);
+    this.deviceChoice.set(null);
+    if (!client.id) return;
+    this.deviceService.getDevicesByClientId(client.id).subscribe({
+      next: (devices) => {
+        this.devices.set(devices);
+        const preselected = this.deviceId && devices.find((d) => d.id === this.deviceId);
+        // Pre-select the requested device, or the only one, or ask for a new one if there are none
+        this.deviceChoice.set(preselected ? this.deviceId! : devices.length === 1 ? devices[0].id! : devices.length === 0 ? 'new' : null);
+      },
+      error: (err) => this.error.set(apiError(err, 'Could not load this customer\'s devices.')),
+    });
+  }
+
+  clearClient() {
+    this.selectedClient.set(null);
+    this.devices.set([]);
+    this.deviceChoice.set(null);
+  }
+
+  useNewCustomer() {
+    this.customerMode.set('new');
+    this.clearClient();
+    // A new customer has no devices yet
+    this.deviceChoice.set('new');
+    // Pre-fill from what was typed in the search box
+    const typed = this.customerSearch().trim();
+    if (typed) {
+      if (/^[\d\s()+-]+$/.test(typed)) this.newClient.controls.phone_number.setValue(typed);
+      else this.newClient.controls.full_name.setValue(typed);
     }
   }
 
-  onClientChange() {
-    const selectedClientId = this.form.controls.client_id.value;
-    this.devices = [];
-    this.form.controls.device_id.reset(null);
-    if (!selectedClientId) return;
-    this.deviceService.getDevicesByClientId(selectedClientId).subscribe({
-      next: (devices) => {
-        this.devices = devices;
-        if (this.deviceId && devices.some((device) => device.id === this.deviceId)) {
-          this.form.controls.device_id.setValue(this.deviceId);
-        }
-      },
-      error: (err) => this.setError(err, 'Failed to load devices for this client.'),
-    });
+  useExistingCustomer() {
+    this.customerMode.set('existing');
+    this.deviceChoice.set(null);
   }
 
+  // ---------- submit ----------
   onSubmit() {
-    if (this.form.invalid) {
-      this.form.markAllAsTouched();
-      this.error = 'Select a client and device, then describe the repair.';
+    const problem = this.validate();
+    if (problem) {
+      this.error.set(problem);
       return;
     }
 
-    this.loading = true;
-    this.error = null;
-    const value = this.form.getRawValue();
-    const repair = {
-      client_id: value.client_id!,
-      device_id: value.device_id!,
-      issue_description: value.issue_description!,
-      status: value.status!,
-      estimated_cost: value.estimated_cost ?? 0,
-      parts_cost: value.parts_cost ?? 0,
-      labor_cost: value.labor_cost ?? 0,
-      charge_amount: value.charge_amount ?? 0,
-      amount_paid: 0,
+    const r = this.repair.getRawValue();
+    const intake: RepairIntakeInput = {
+      issue_description: r.issue_description.trim(),
+      condition_notes: r.condition_notes.trim() || undefined,
+      quoted_price: r.quoted_price ?? 0,
+      promised_at: fromDateTimeLocal(r.promised_at),
+      technician_id: r.technician_id,
     };
 
-    this.repairService.createRepair(repair).subscribe({
-      next: (created) => {
-        this.submitted.emit(created);
+    if (this.customerMode() === 'new') {
+      const c = this.newClient.getRawValue();
+      intake.client = {
+        full_name: c.full_name.trim(),
+        phone_number: c.phone_number.trim() || undefined,
+        email: c.email.trim() || undefined,
+      };
+    } else {
+      intake.client_id = this.selectedClient()!.id;
+    }
+
+    if (this.deviceChoice() === 'new') {
+      const d = this.newDevice.getRawValue();
+      intake.device = {
+        device_type: d.device_type || undefined,
+        manufacturer: d.manufacturer.trim() || undefined,
+        model: d.model.trim(),
+        imei_serial: d.imei_serial.trim() || undefined,
+        color: d.color.trim() || undefined,
+        device_passcode: d.device_passcode.trim() || undefined,
+      };
+    } else {
+      intake.device_id = this.deviceChoice() as number;
+    }
+
+    if (r.deposit_amount && r.deposit_amount > 0) {
+      intake.deposit = { amount: r.deposit_amount, payment_method: r.deposit_method };
+    }
+
+    this.saving.set(true);
+    this.error.set(null);
+    this.repairService.createRepair(intake).subscribe({
+      next: ({ ticket }) => {
+        if (this.printSlip.value) this.printService.printRepairSlip(ticket.id);
+        this.submitted.emit(ticket);
         this.close.emit();
       },
-      error: (err) => this.setError(err, 'Failed to create repair ticket.'),
+      error: (err) => {
+        this.saving.set(false);
+        this.error.set(apiError(err, 'Could not create the repair ticket.'));
+      },
     });
   }
 
-  private setInitialSelections() {
-    if (!this.clientId || !this.clients.length) return;
-    this.form.controls.client_id.setValue(this.clientId);
-    this.onClientChange();
+  /** Returns what's missing, or null when the intake can be saved */
+  private validate(): string | null {
+    if (this.customerMode() === 'existing' && !this.selectedClient()) return 'Choose a customer, or add a new one.';
+    if (this.customerMode() === 'new' && !this.newClient.controls.full_name.value.trim()) return 'Enter the customer\'s name.';
+    if (this.newClient.controls.email.invalid) return 'The email address doesn\'t look right.';
+    if (this.deviceChoice() === null) return 'Choose the device being repaired, or add a new one.';
+    if (this.deviceChoice() === 'new' && !this.newDevice.controls.model.value.trim()) return 'Enter the device model.';
+    if (!this.repair.controls.issue_description.value.trim()) return 'Describe the problem.';
+    const r = this.repair.getRawValue();
+    if ((r.quoted_price ?? 0) < 0 || (r.deposit_amount ?? 0) < 0) return 'Amounts can\'t be negative.';
+    if ((r.deposit_amount ?? 0) > (r.quoted_price ?? 0)) return 'The deposit can\'t be more than the quoted price.';
+    return null;
   }
 
-  private setError(error: { error?: { error?: string } }, fallback: string) {
-    console.error(error);
-    this.error = error.error?.error || fallback;
-    this.loading = false;
+  deviceLabel(d: Device) {
+    return [d.manufacturer, d.model].filter(Boolean).join(' ') + (d.color ? ` · ${d.color}` : '');
   }
 }

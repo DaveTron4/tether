@@ -1,147 +1,124 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { Client } from '../../../../shared/models/client.interface';
-import { Device } from '../../../../shared/models/device.interface';
-import { RepairTicket } from '../../../../shared/models/repair.interface';
-import { ClientService } from '../../../../core/services/client';
-import { DeviceService } from '../../../../core/services/device';
+import { DatePipe } from '@angular/common';
+import { Router, RouterLink } from '@angular/router';
+import { Subject, debounceTime } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RepairService } from '../../../../core/services/repair';
 import { RepairFormModal } from '../../../../shared/components/repair-form-modal/repair-form-modal';
+import {
+  ACTIVE_REPAIR_STATUSES,
+  ALL_REPAIR_STATUSES,
+  REPAIR_STATUS_LABELS,
+  REPAIR_STATUS_STYLES,
+  RepairStatus,
+  RepairTicket,
+  RepairTicketDetail,
+} from '../../../../shared/models/repair.interface';
+import { apiError, isOverdue, money } from '../../../../shared/utils/format';
 
+// Repairs home: a board of everything in the shop (one column per status), and a searchable list of all tickets.
 @Component({
   selector: 'app-repairs',
-  imports: [CommonModule, RepairFormModal],
+  imports: [DatePipe, RouterLink, RepairFormModal],
   templateUrl: './repairs.html',
   styleUrl: './repairs.css',
 })
 export class Repairs {
-  private clientService = inject(ClientService);
-  private deviceService = inject(DeviceService);
   private repairService = inject(RepairService);
+  private router = inject(Router);
 
-  clients: Client[] = [];
-  devices: Device[] = [];
-  repairs = signal<RepairTicket[]>([]);
+  readonly labels = REPAIR_STATUS_LABELS;
+  readonly styles = REPAIR_STATUS_STYLES;
+  readonly boardColumns = ACTIVE_REPAIR_STATUSES;
+  readonly allStatuses = ALL_REPAIR_STATUSES;
+  money = money;
+  isOverdue = isOverdue;
+  Number = Number;
+
+  view = signal<'board' | 'list'>('board');
   loading = signal(false);
   error = signal<string | null>(null);
-  showCreateModal = signal(false);
-  searchTerm = signal('');
-  statusFilter = signal<'All' | RepairTicket['status']>('All');
-  clientFilter = signal<number | 'All'>('All');
+  showIntake = signal(false);
 
-  readonly statuses: RepairTicket['status'][] = ['Intake', 'In Progress', 'Done', 'Picked Up'];
-  readonly filterStatuses: Array<'All' | RepairTicket['status']> = ['All', ...this.statuses];
+  // Board: active tickets only
+  activeTickets = signal<RepairTicket[]>([]);
+  // List: server-side search and status filter
+  listTickets = signal<RepairTicket[]>([]);
+  search = signal('');
+  statusFilter = signal<RepairStatus | ''>('');
+  private searchChanges = new Subject<void>();
 
-  filteredRepairs = computed(() => {
-    const search = this.searchTerm().trim().toLowerCase();
-    const status = this.statusFilter();
-    const client = this.clientFilter();
+  columns = computed(() =>
+    this.boardColumns.map((status) => ({
+      status,
+      tickets: this.activeTickets()
+        .filter((t) => t.status === status)
+        // Oldest first: what's been waiting longest is at the top
+        .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()),
+    }))
+  );
 
-    return this.repairs().filter((repair) => {
-      const matchesStatus = status === 'All' || repair.status === status;
-      const matchesClient = client === 'All' || repair.client_id === client;
-      const matchesSearch = !search
-        || this.clientName(repair.client_id).toLowerCase().includes(search)
-        || this.deviceName(repair.device_id).toLowerCase().includes(search)
-        || (repair.issue_description || '').toLowerCase().includes(search);
-      return matchesStatus && matchesClient && matchesSearch;
-    });
-  });
+  overdueCount = computed(() => this.activeTickets().filter((t) => isOverdue(t.promised_at, t.status)).length);
+  readyCount = computed(() => this.activeTickets().filter((t) => t.status === 'Done').length);
 
-  get totalRepairs() {
-    return this.repairs().length;
-  }
-
-  get activeRepairs() {
-    return this.repairs().filter((repair) => repair.status === 'Intake' || repair.status === 'In Progress').length;
-  }
-
-  get completedRepairs() {
-    return this.repairs().filter((repair) => repair.status === 'Done' || repair.status === 'Picked Up').length;
-  }
-
-  get estimatedValue() {
-    return this.repairs().reduce((total, repair) => total + Number(repair.estimated_cost || 0), 0);
+  constructor() {
+    this.searchChanges.pipe(debounceTime(250), takeUntilDestroyed()).subscribe(() => this.loadList());
   }
 
   ngOnInit() {
-    this.loadData();
+    this.loadBoard();
   }
 
-  loadData() {
+  loadBoard() {
     this.loading.set(true);
     this.error.set(null);
-    this.clientService.getClients().subscribe({
-      next: (clients) => (this.clients = clients),
-      error: (err) => this.setError(err, 'Failed to load clients.'),
-    });
-    this.deviceService.getDevices().subscribe({
-      next: (devices) => (this.devices = devices),
-      error: (err) => this.setError(err, 'Failed to load devices.'),
-    });
-    this.repairService.getRepairs().subscribe({
-      next: (repairs) => {
-        this.repairs.set(repairs);
+    this.repairService.getRepairs({ active: true }).subscribe({
+      next: (tickets) => {
+        this.activeTickets.set(tickets);
         this.loading.set(false);
       },
-      error: (err) => this.setError(err, 'Failed to load repair tickets.'),
+      error: (err) => this.fail(err, 'Could not load repairs.'),
     });
   }
 
-  repairsByStatus(status: RepairTicket['status']) {
-    return this.repairs().filter((repair) => repair.status === status);
-  }
-
-  clientName(clientId: number) {
-    return this.clients.find((client) => client.id === clientId)?.full_name || `Client #${clientId}`;
-  }
-
-  deviceName(deviceId: number) {
-    const device = this.devices.find((item) => item.id === deviceId);
-    return device ? `${device.manufacturer || ''} ${device.model}`.trim() : `Device #${deviceId}`;
-  }
-
-  updateStatus(repair: RepairTicket, status: RepairTicket['status']) {
-    if (!repair.id || repair.status === status) return;
-    this.repairService.updateRepair(repair.id, { status }).subscribe({
-      next: (updated) => this.repairs.update((items) => items.map((item) => item.id === updated.id ? updated : item)),
-      error: (err) => this.setError(err, 'Failed to update repair status.'),
+  loadList() {
+    this.loading.set(true);
+    this.error.set(null);
+    const status = this.statusFilter();
+    this.repairService.getRepairs({ q: this.search(), status: status ? [status] : undefined }).subscribe({
+      next: (tickets) => {
+        this.listTickets.set(tickets);
+        this.loading.set(false);
+      },
+      error: (err) => this.fail(err, 'Could not load repairs.'),
     });
   }
 
-  onRepairCreated() {
-    this.closeModal();
-    this.loadData();
-  }
-
-  openCreateModal() {
-    this.showCreateModal.set(true);
+  showView(view: 'board' | 'list') {
+    this.view.set(view);
+    view === 'board' ? this.loadBoard() : this.loadList();
   }
 
   refresh() {
-    this.loadData();
+    this.view() === 'board' ? this.loadBoard() : this.loadList();
   }
 
-  setSearchTerm(value: string) {
-    this.searchTerm.set(value);
+  onSearch(value: string) {
+    this.search.set(value);
+    this.searchChanges.next();
   }
 
-  setStatusFilter(value: string) {
-    this.statusFilter.set(value as 'All' | RepairTicket['status']);
+  onStatusFilter(value: string) {
+    this.statusFilter.set(value as RepairStatus | '');
+    this.loadList();
   }
 
-  setClientFilter(value: string) {
-    this.clientFilter.set(value === 'All' ? 'All' : Number(value));
+  onCreated(ticket: RepairTicketDetail) {
+    this.router.navigate(['/repairs', ticket.id]);
   }
 
-  closeModal() {
-    this.showCreateModal.set(false);
-  }
-
-  private setError(error: { error?: { error?: string } }, fallback: string) {
-    console.error(error);
-    this.error.set(error.error?.error || fallback);
+  private fail(err: unknown, fallback: string) {
+    this.error.set(apiError(err as any, fallback));
     this.loading.set(false);
   }
-
 }

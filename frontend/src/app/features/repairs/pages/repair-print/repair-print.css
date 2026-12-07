@@ -1,0 +1,63 @@
+/* Receipt-printer layout: black on white, small type, no colours or shadows.
+   The width is set from the store's receipt paper setting (58 or 80mm). */
+:host {
+  display: block;
+  background: #fff;
+  color: #000;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.slip {
+  margin: 0 auto;
+  padding: 4mm 0;
+}
+
+.tag {
+  break-before: page;
+  page-break-before: always;
+}
+
+p { margin: 0 0 1mm; }
+hr { border: 0; border-top: 1px dashed #000; margin: 2mm 0; }
+
+.center { text-align: center; }
+.right { text-align: right; }
+.strong { font-weight: 700; }
+.small { font-size: 9px; }
+.mono { font-family: 'Courier New', monospace; }
+
+.store-name { font-size: 14px; font-weight: 700; }
+.title { font-weight: 700; letter-spacing: 0.05em; }
+.ticket-number { font-size: 22px; font-weight: 700; }
+
+dl { margin: 0; }
+dt { font-size: 9px; text-transform: uppercase; margin-top: 1.5mm; }
+dd { margin: 0; font-weight: 600; white-space: pre-wrap; word-break: break-word; }
+
+.totals { width: 100%; border-collapse: collapse; }
+.totals td { padding: 0.5mm 0; }
+.totals .strong td { font-size: 13px; }
+
+.signature {
+  margin-top: 8mm;
+  border-top: 1px solid #000;
+  padding-top: 1mm;
+  font-size: 9px;
+}
+
+/* On screen: show the slips on grey, like paper */
+@media screen {
+  :host { background: #e5e7eb; min-height: 100vh; padding-bottom: 16px; }
+  .slip { background: #fff; padding: 4mm; margin: 16px auto; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2); box-sizing: content-box; }
+  .toolbar {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 12px 16px; background: #fff; border-bottom: 1px solid #d1d5db; font-size: 14px;
+  }
+  .toolbar button { background: #454796; color: #fff; border-radius: 6px; padding: 6px 14px; }
+}
+
+@media print {
+  .screen-only { display: none !important; }
+}

@@ -1,0 +1,84 @@
+@if (error()) {
+  <p class="screen-only p-6 text-red-700">{{ error() }}</p>
+}
+
+@if (ticket(); as t) {
+  @if (!autoprint) {
+    <div class="screen-only toolbar">
+      <span>Print preview ({{ paperWidth() }}mm paper)</span>
+      <button type="button" (click)="print()">Print</button>
+    </div>
+  }
+
+  <!-- ============ CLAIM SLIP (customer copy) ============ -->
+  <section class="slip" [style.width.mm]="paperWidth() - 8">
+    <header class="center">
+      <p class="store-name">{{ settings()?.store?.store_name }}</p>
+      @if (storeAddress()) { <p>{{ storeAddress() }}</p> }
+      @if (settings()?.store?.contact_phone) { <p>{{ settings()?.store?.contact_phone }}</p> }
+    </header>
+
+    <hr />
+    <p class="center title">REPAIR CLAIM SLIP</p>
+    <p class="center ticket-number">#{{ t.ticket_number }}</p>
+    <p class="center">{{ t.created_at | date: 'MMM d, y, h:mm a' }}</p>
+    <hr />
+
+    <dl>
+      <dt>Customer</dt>
+      <dd>{{ t.client_name }}@if (t.client_phone) {<br />{{ t.client_phone }}}</dd>
+
+      <dt>Device</dt>
+      <dd>{{ deviceName() }}</dd>
+
+      @if (t.device_imei) {
+        <dt>IMEI / Serial</dt>
+        <dd class="mono">{{ t.device_imei }}</dd>
+      }
+
+      <dt>Problem</dt>
+      <dd>{{ t.issue_description }}</dd>
+
+      @if (t.condition_notes) {
+        <dt>Condition at drop-off</dt>
+        <dd>{{ t.condition_notes }}</dd>
+      }
+
+      @if (t.promised_at) {
+        <dt>Ready by</dt>
+        <dd>{{ t.promised_at | date: 'EEE MMM d, h:mm a' }}</dd>
+      }
+    </dl>
+
+    <hr />
+    <table class="totals">
+      <tr><td>Quoted price</td><td class="right">{{ money(t.charge_amount) }}</td></tr>
+      <tr><td>Paid</td><td class="right">{{ money(t.amount_paid) }}</td></tr>
+      <tr class="strong"><td>Balance due</td><td class="right">{{ money(t.balance) }}</td></tr>
+    </table>
+    <hr />
+
+    @if (settings()?.repair_terms) {
+      <p class="small">{{ settings()?.repair_terms }}</p>
+    }
+    <p class="signature">Customer signature</p>
+    <p class="small center">Bring this slip to pick up your device.</p>
+    @if (settings()?.receipt_footer) {
+      <p class="center small">{{ settings()?.receipt_footer }}</p>
+    }
+  </section>
+
+  <!-- ============ DEVICE TAG (stays with the device) ============ -->
+  <section class="slip tag" [style.width.mm]="paperWidth() - 8">
+    <p class="center ticket-number">#{{ t.ticket_number }}</p>
+    <p class="center strong">{{ t.client_name }}</p>
+    @if (t.client_phone) { <p class="center">{{ t.client_phone }}</p> }
+    <hr />
+    <p class="strong">{{ deviceName() }}</p>
+    <p>{{ t.issue_description }}</p>
+    @if (t.condition_notes) { <p class="small">Condition: {{ t.condition_notes }}</p> }
+    <hr />
+    <p class="small">In: {{ t.created_at | date: 'MMM d, h:mm a' }}@if (t.promised_at) { · Due: {{ t.promised_at | date: 'MMM d, h:mm a' }}}</p>
+    <p class="small">Quote {{ money(t.charge_amount) }} · Balance {{ money(t.balance) }}</p>
+  </section>
+}

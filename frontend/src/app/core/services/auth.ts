@@ -5,6 +5,7 @@ import { tap } from 'rxjs/operators';
 import { AuthResponse } from '../../shared/models/authResponse.interface';
 import { environment } from '../../../environments/environment';
 import { PlanService } from './plan';
+import { StoreSettingsService } from './store-settings';
 
 const STORE_ID_KEY = 'tether_store_id';
 
@@ -16,6 +17,7 @@ export class AuthService {
   private http = inject(HttpClient);
   private router = inject(Router);
   private planService = inject(PlanService);
+  private storeSettings = inject(StoreSettingsService);
   
   private apiUrl = `${environment.apiUrl}/auth`;
 
@@ -59,6 +61,7 @@ export class AuthService {
 
     this.currentUser.set(null);
     this.planService.clear();
+    this.storeSettings.clear();
 
     this.router.navigate(['/login']);
   }

@@ -1,63 +1,162 @@
-<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
-  <div class="w-full max-w-2xl rounded-lg bg-white p-6 shadow-xl">
-    <div class="mb-6 flex items-center justify-between">
-      <h2 class="text-xl font-semibold text-gray-900">New Repair Ticket</h2>
-      <button type="button" aria-label="Close" (click)="close.emit()" class="text-2xl text-gray-500 hover:text-gray-900">&times;</button>
+<div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="intake-title">
+  <div class="my-4 w-full max-w-3xl rounded-lg bg-white shadow-xl">
+    <div class="flex items-center justify-between border-b border-gray-200 px-6 py-4">
+      <h2 id="intake-title" class="text-xl font-semibold text-gray-900">New repair</h2>
+      <button type="button" aria-label="Close" (click)="close.emit()" class="text-2xl leading-none text-gray-500 hover:text-gray-900">&times;</button>
     </div>
 
-    <div *ngIf="error" class="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{{ error }}</div>
+    <!-- Several form groups live inside this form, so submit is handled directly (and the page never reloads) -->
+    <form (submit)="$event.preventDefault(); onSubmit()" novalidate class="space-y-6 px-6 py-5">
+      <!-- ============ 1. CUSTOMER ============ -->
+      <section>
+        <h3 class="step-title"><span class="step-number">1</span> Customer</h3>
 
-    <form [formGroup]="form" (ngSubmit)="onSubmit()" class="space-y-4">
-      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div>
-          <label class="mb-1 block text-sm font-medium text-gray-700">Client *</label>
-          <select formControlName="client_id" (change)="onClientChange()" class="w-full rounded-lg border border-gray-300 px-3 py-2" [disabled]="!!clientId">
-            <option [ngValue]="null">Select a client</option>
-            <option *ngFor="let client of clients" [ngValue]="client.id">{{ client.full_name }}</option>
-          </select>
+        @if (selectedClient(); as client) {
+          <div class="flex items-center justify-between rounded-lg border border-primary/30 bg-primary-light/40 px-4 py-3">
+            <div>
+              <p class="font-semibold text-gray-900">{{ client.full_name }}</p>
+              <p class="text-sm text-gray-600">{{ client.phone_number || 'No phone' }}@if (client.email) { · {{ client.email }} }</p>
+            </div>
+            @if (!clientId) {
+              <button type="button" (click)="clearClient()" class="text-sm font-medium text-primary hover:underline">Change</button>
+            }
+          </div>
+        } @else if (customerMode() === 'existing') {
+          <div class="relative">
+            <input type="search" autocomplete="off" placeholder="Search by name or phone number…" aria-label="Search customers"
+                   class="w-full" [value]="customerSearch()" (input)="customerSearch.set($any($event.target).value)" />
+            @if (customerMatches().length > 0) {
+              <ul class="absolute z-10 mt-1 max-h-64 w-full overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-lg">
+                @for (c of customerMatches(); track c.id) {
+                  <li>
+                    <button type="button" (click)="selectClient(c)" class="flex w-full justify-between px-4 py-2 text-left hover:bg-gray-50">
+                      <span class="font-medium text-gray-900">{{ c.full_name }}</span>
+                      <span class="text-sm text-gray-500">{{ c.phone_number }}</span>
+                    </button>
+                  </li>
+                }
+              </ul>
+            } @else if (customerSearch().trim()) {
+              <p class="mt-2 text-sm text-gray-500">No customer found.</p>
+            }
+          </div>
+          <button type="button" (click)="useNewCustomer()" class="mt-2 text-sm font-medium text-primary hover:underline">+ New customer</button>
+        } @else {
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-3" [formGroup]="newClient">
+            <label class="field sm:col-span-1">Name *
+              <input formControlName="full_name" autocomplete="off" />
+            </label>
+            <label class="field">Phone
+              <input formControlName="phone_number" type="tel" autocomplete="off" />
+            </label>
+            <label class="field">Email
+              <input formControlName="email" type="email" autocomplete="off" />
+            </label>
+          </div>
+          <button type="button" (click)="useExistingCustomer()" class="mt-2 text-sm font-medium text-primary hover:underline">Search existing customers instead</button>
+        }
+      </section>
+
+      <!-- ============ 2. DEVICE ============ -->
+      @if (selectedClient() || customerMode() === 'new') {
+        <section>
+          <h3 class="step-title"><span class="step-number">2</span> Device</h3>
+
+          @if (devices().length > 0) {
+            <div class="flex flex-wrap gap-2" role="radiogroup" aria-label="Device">
+              @for (d of devices(); track d.id) {
+                <button type="button" role="radio" [attr.aria-checked]="deviceChoice() === d.id" (click)="deviceChoice.set(d.id!)"
+                        class="choice" [class.choice-selected]="deviceChoice() === d.id">
+                  {{ deviceLabel(d) }}
+                  @if (d.imei_serial) { <span class="block text-xs text-gray-500">{{ d.imei_serial }}</span> }
+                </button>
+              }
+              <button type="button" role="radio" [attr.aria-checked]="deviceChoice() === 'new'" (click)="deviceChoice.set('new')"
+                      class="choice" [class.choice-selected]="deviceChoice() === 'new'">+ Another device</button>
+            </div>
+          }
+
+          @if (deviceChoice() === 'new') {
+            <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3" [formGroup]="newDevice">
+              <label class="field">Type
+                <select formControlName="device_type">
+                  @for (type of deviceTypes; track type) { <option [value]="type">{{ type }}</option> }
+                </select>
+              </label>
+              <label class="field">Brand
+                <input formControlName="manufacturer" placeholder="Apple, Samsung…" autocomplete="off" />
+              </label>
+              <label class="field">Model *
+                <input formControlName="model" placeholder="iPhone 13" autocomplete="off" />
+              </label>
+              <label class="field">IMEI / Serial
+                <input formControlName="imei_serial" autocomplete="off" inputmode="numeric" />
+              </label>
+              <label class="field">Color
+                <input formControlName="color" autocomplete="off" />
+              </label>
+              <label class="field">Passcode
+                <input formControlName="device_passcode" autocomplete="off" />
+                <span class="text-xs font-normal text-gray-500">Stored encrypted, never printed</span>
+              </label>
+            </div>
+          }
+        </section>
+      }
+
+      <!-- ============ 3. REPAIR ============ -->
+      <section [formGroup]="repair">
+        <h3 class="step-title"><span class="step-number">3</span> Repair</h3>
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <label class="field sm:col-span-2">Problem *
+            <textarea formControlName="issue_description" rows="2" placeholder="What the customer says is wrong"></textarea>
+          </label>
+          <label class="field sm:col-span-2">Condition at drop-off
+            <textarea formControlName="condition_notes" rows="2" placeholder="Scratches, cracks, dents, missing buttons… (printed on the slip)"></textarea>
+          </label>
+          <label class="field">Quoted price ($)
+            <input formControlName="quoted_price" type="number" min="0" step="0.01" inputmode="decimal" />
+          </label>
+          <label class="field">Ready by
+            <input formControlName="promised_at" type="datetime-local" />
+          </label>
+          <label class="field">Technician
+            <select formControlName="technician_id">
+              <option [ngValue]="null">Not assigned</option>
+              @for (t of technicians(); track t.id) { <option [ngValue]="t.id">{{ t.name }}</option> }
+            </select>
+          </label>
         </div>
-        <div>
-          <label class="mb-1 block text-sm font-medium text-gray-700">Device *</label>
-          <select formControlName="device_id" class="w-full rounded-lg border border-gray-300 px-3 py-2">
-            <option [ngValue]="null">Select a device</option>
-            <option *ngFor="let device of devices" [ngValue]="device.id">
-              {{ device.manufacturer }} {{ device.model }} ({{ device.device_type }})
-            </option>
-          </select>
+      </section>
+
+      <!-- ============ 4. DEPOSIT ============ -->
+      <section [formGroup]="repair">
+        <h3 class="step-title"><span class="step-number">4</span> Deposit <span class="font-normal text-gray-500">(optional)</span></h3>
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <label class="field">Amount ($)
+            <input formControlName="deposit_amount" type="number" min="0" step="0.01" inputmode="decimal" />
+          </label>
+          <label class="field">Paid with
+            <select formControlName="deposit_method">
+              @for (m of paymentMethods(); track m) { <option [value]="m">{{ m }}</option> }
+            </select>
+          </label>
         </div>
-        <div class="sm:col-span-2">
-          <label class="mb-1 block text-sm font-medium text-gray-700">Issue Description *</label>
-          <textarea formControlName="issue_description" rows="3" class="w-full rounded-lg border border-gray-300 px-3 py-2" placeholder="Describe the customer-reported issue"></textarea>
+      </section>
+
+      @if (error()) {
+        <div class="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700" role="alert">{{ error() }}</div>
+      }
+
+      <div class="flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 pt-5">
+        <label class="flex items-center gap-2 text-sm text-gray-700">
+          <input type="checkbox" [formControl]="printSlip" class="h-4 w-4" />
+          Print claim slip and device tag
+        </label>
+        <div class="flex gap-3">
+          <button type="button" (click)="close.emit()" class="btn-outline">Cancel</button>
+          <button type="submit" [disabled]="saving()" class="btn-primary-action">{{ saving() ? 'Saving…' : 'Check in repair' }}</button>
         </div>
-        <div>
-          <label class="mb-1 block text-sm font-medium text-gray-700">Status</label>
-          <select formControlName="status" class="w-full rounded-lg border border-gray-300 px-3 py-2">
-            <option value="Intake">Intake</option>
-            <option value="In Progress">In Progress</option>
-            <option value="Done">Done</option>
-            <option value="Picked Up">Picked Up</option>
-          </select>
-        </div>
-        <div>
-          <label class="mb-1 block text-sm font-medium text-gray-700">Estimated Cost</label>
-          <input formControlName="estimated_cost" type="number" min="0" step="0.01" class="w-full rounded-lg border border-gray-300 px-3 py-2" />
-        </div>
-        <div>
-          <label class="mb-1 block text-sm font-medium text-gray-700">Parts Cost</label>
-          <input formControlName="parts_cost" type="number" min="0" step="0.01" class="w-full rounded-lg border border-gray-300 px-3 py-2" />
-        </div>
-        <div>
-          <label class="mb-1 block text-sm font-medium text-gray-700">Labor Cost</label>
-          <input formControlName="labor_cost" type="number" min="0" step="0.01" class="w-full rounded-lg border border-gray-300 px-3 py-2" />
-        </div>
-        <div>
-          <label class="mb-1 block text-sm font-medium text-gray-700">Charge Amount</label>
-          <input formControlName="charge_amount" type="number" min="0" step="0.01" class="w-full rounded-lg border border-gray-300 px-3 py-2" />
-        </div>
-      </div>
-      <div class="flex justify-end gap-3 border-t border-gray-200 pt-5">
-        <button type="button" (click)="close.emit()" class="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">Cancel</button>
-        <button type="submit" [disabled]="loading" class="rounded-lg bg-primary px-4 py-2 text-sm text-white hover:bg-primary-dark disabled:opacity-50">{{ loading ? 'Creating...' : 'Create Repair' }}</button>
       </div>
     </form>
   </div>
