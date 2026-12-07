@@ -47,6 +47,8 @@ Tether is a multi-tenant B2B SaaS application built for independent cell phone r
 - [ ] **Frontend White-Labeling** — Subdomain detection, branding API, dynamic Tailwind CSS variables via Angular Signals
 - [ ] **Branding API** — Public `GET /api/tenants/brand?subdomain=` endpoint for unauthenticated branding fetch
 - [ ] **Row-Level Security** — PostgreSQL RLS policies per tenant
+
+> The current MVP plan is in [`docs/MVP_PLAN.md`](docs/MVP_PLAN.md).
 - [ ] **Multi-Location Support** — Multiple store locations per tenant with per-location inventory, employees, and analytics
 - [ ] **Reporting & Analytics** — Sales reports, inventory alerts, repair metrics
 - [ ] **Email Campaigns** — Personalized automated emails for reminders, promotions, and notifications
@@ -61,13 +63,24 @@ tether/
 │   ├── nodemon.json
 │   ├── package.json
 │   ├── tsconfig.json
+│   ├── migrations/              # The database schema, as numbered .sql files
+│   │   ├── 001_initial_schema.sql
+│   │   └── 002_mvp_foundation.sql
 │   └── src/
 │       ├── index.ts
 │       ├── config/
 │       │   ├── database.ts
 │       │   ├── plans.ts
-│       │   ├── reset.ts
 │       │   └── stripe.ts
+│       ├── db/
+│       │   ├── migrate.ts       # Migration runner
+│       │   ├── migrate.cli.ts   # npm run db:migrate
+│       │   └── reset.ts         # npm run db:reset (dev only: wipe + migrate + seed)
+│       ├── scripts/
+│       │   └── createStore.ts   # npm run store:create
+│       ├── utils/
+│       │   ├── crypto.ts        # Field encryption (device passcodes)
+│       │   └── tenantRefs.ts    # Checks that IDs belong to the caller's store
 │       ├── controllers/
 │       │   ├── auth.controller.ts
 │       │   ├── client.controller.ts
@@ -79,8 +92,6 @@ tether/
 │       │   ├── subscription.controller.ts
 │       │   ├── tenants.controller.ts
 │       │   └── user.controller.ts
-│       ├── data/
-│       │   └── schema.sql
 │       ├── middleware/
 │       │   ├── auth.middleware.ts
 │       │   ├── featureGate.middleware.ts
@@ -208,8 +219,12 @@ tether/
 | **Admin** | Full access within their tenant, register employees |
 | **Employee** | Operational access within their tenant (CRM, inventory, sales, repairs) |
 
+### Logging in
+Every login names its store with a **Store ID** (the tenant's `subdomain` value, e.g. `mainstreet`).
+Usernames are only unique within a store. The login page remembers the Store ID on each device.
+
 ### Flow
-1. **Superadmin** creates a new tenant and its first admin user (protected by `x-super-admin-secret` header)
+1. **Superadmin** creates a new tenant and its first admin user (protected by `x-super-admin-secret` header), or a store is created with `npm run store:create`
 2. **Admin** logs in and registers employees for their tenant (protected by `verifyToken` + `isAdmin` middleware)
 3. **Employees** log in and work within their tenant's data (protected by `verifyToken` middleware)
 4. No public registration — accounts are created by authorized users only
@@ -302,33 +317,21 @@ Feature access is enforced at **two layers**:
      docker compose ps
      ```
 
-   - Import the schema:
-     ```bash
-     docker cp backend/src/data/schema.sql tether_db:/tmp/schema.sql
-     docker exec -i tether_db psql -U david -d tether_db -f /tmp/schema.sql
-     ```
+   The schema is created by the migrations in step 5; there is nothing to import by hand.
 
 4. **Configure Environment Variables**
 
-   Create `.env` in the backend directory (not committed):
-   ```env
-   PORT=3000
-   PGHOST=localhost
-   PGPORT=5432
-   PGDATABASE=tether_db
-   PGUSER=postgres
-   PGPASSWORD=your_password_here
-   JWT_SECRET=your_jwt_secret_here
-   JWT_EXPIRES_IN=1h
-   SUPER_ADMIN_SECRET=your_super_admin_key_here
-   ADMIN_PASSWORD=your_admin_password_here
-   ```
+   Copy `backend/.env.example` to `backend/.env` (not committed) and fill it in. Required:
+   `PG*` (or `DATABASE_URL`), `JWT_SECRET`, `DATA_ENCRYPTION_KEY` and, for development, `ADMIN_PASSWORD`.
+   Stripe is optional.
 
 5. **Reset & Seed Database**
    ```bash
    cd backend
    npm run db:reset
    ```
+   This wipes the database, runs every migration in `backend/migrations/`, and adds test data.
+   Logins are in `SEED_USERS.txt` (Store ID `tether`, user `tetherAdmin`, password = `ADMIN_PASSWORD`).
 
 6. **Run the Application**
 
@@ -474,36 +477,31 @@ Payment History: id, tenant_id, subscription_id, amount_paid, status, created_at
 
 ## 🔒 Environment Variables
 
-| Variable | Description | Default |
+All backend variables, with explanations, are in [`backend/.env.example`](backend/.env.example).
+
+| Variable | Description | Required |
 |----------|-------------|---------|
-| `PORT` | Backend server port | `3000` |
-| `PGHOST` | PostgreSQL host | `localhost` |
-| `PGPORT` | PostgreSQL port | `5432` |
-| `PGDATABASE` | Database name | — |
-| `PGUSER` | Database user | — |
-| `PGPASSWORD` | Database password | — |
-| `JWT_SECRET` | Secret key for JWT signing | — |
-| `JWT_EXPIRES_IN` | JWT token expiration | `1h` |
-| `SUPER_ADMIN_SECRET` | Secret key for superadmin endpoints | — |
-| `ADMIN_PASSWORD` | Default admin password for DB seeding | — |
-| `STRIPE_SECRET_KEY` | Stripe secret API key | — |
-| `STRIPE_WEBHOOK_SECRET` | Stripe webhook signing secret | — |
-| `FRONTEND_URL` | Frontend URL for Stripe redirects | `http://localhost:4200` |
-| `STRIPE_PRICE_STARTER_MONTHLY` | Stripe Price ID for Starter monthly | — |
-| `STRIPE_PRICE_STARTER_YEARLY` | Stripe Price ID for Starter yearly | — |
-| `STRIPE_PRICE_PRO_MONTHLY` | Stripe Price ID for Pro monthly | — |
-| `STRIPE_PRICE_PRO_YEARLY` | Stripe Price ID for Pro yearly | — |
-| `STRIPE_PRICE_ENTERPRISE_MONTHLY` | Stripe Price ID for Enterprise monthly | — |
-| `STRIPE_PRICE_ENTERPRISE_YEARLY` | Stripe Price ID for Enterprise yearly | — |
+| `DATABASE_URL` or `PG*` | Database connection (`PGSSL=true` for hosted databases) | ✅ |
+| `JWT_SECRET` | Secret key for JWT signing | ✅ |
+| `JWT_EXPIRES_IN` | How long a login lasts (default `12h`) | |
+| `DATA_ENCRYPTION_KEY` | 32-byte base64 key that encrypts device passcodes. **Back it up** | ✅ |
+| `SUPER_ADMIN_SECRET` | Secret for `/api/tenants`. Unset = those routes are closed | |
+| `CORS_ORIGINS` | Allowed browser origins in development (default `http://localhost:4200`) | |
+| `FRONTEND_DIST` | Built Angular app to serve (default `../frontend/dist/frontend/browser`) | |
+| `ADMIN_PASSWORD` | Password for seeded users (`db:reset`, development only) | |
+| `STRIPE_*`, `FRONTEND_URL` | Online signup and billing. Unset = those routes answer 503 | |
 
 ## 📝 Development Scripts
 
 ### Backend
 ```bash
-npm run dev      # Start development server with auto-reload
-npm run build    # Compile TypeScript to JavaScript
-npm run db:reset # Reset and seed the database
-npm start        # Run production server
+npm run dev           # Start development server with auto-reload
+npm test              # Run backend tests
+npm run build         # Compile TypeScript to dist/
+npm start             # Run the compiled server (dist/index.js)
+npm run db:migrate    # Apply new migrations (safe on production, never drops data)
+npm run db:reset      # DEVELOPMENT ONLY: wipe, migrate and seed the database
+npm run store:create  # Create a store and its admin without Stripe (see below)
 ```
 
 ### Frontend
@@ -514,20 +512,33 @@ npm run watch    # Build with watch mode
 npm test         # Run tests
 ```
 
-## 📦 Build for Production
+## 🗃️ Database Changes (Migrations)
 
-### Backend
+The schema lives only in `backend/migrations/` as numbered `.sql` files. To change it, add a new file
+(e.g. `003_bill_payments.sql`) and run `npm run db:migrate`. Never edit a migration that has already run
+on a real database: once a store has live data, the database can't be wiped and rebuilt.
+
+## 🏪 Creating a Store Without Stripe
+
+Pilot or comped stores are created from the command line. `--exempt` means the store is never billed:
+it always has access, and Stripe webhooks never change it.
+
 ```bash
 cd backend
-npm run build
-npm start
+npm run store:create -- --name "Main Street Wireless" --store-id mainstreet --admin-username owner --admin-email owner@example.com --exempt
 ```
 
-### Frontend
+The admin password is asked for in the terminal. `--tier` defaults to `enterprise` (all features).
+
+## 📦 Build for Production
+
+In production the backend also serves the built frontend, so the whole app is one service on one domain.
+
 ```bash
-cd frontend
-npm run build
-# Outputs to frontend/dist
+cd frontend && npm ci && npm run build
+cd ../backend && npm ci && npm run build
+npm run db:migrate:prod   # apply migrations with the compiled code
+npm start
 ```
 
 ## 📄 License
