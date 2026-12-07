@@ -66,7 +66,8 @@ tether/
 │   ├── migrations/              # The database schema, as numbered .sql files
 │   │   ├── 001_initial_schema.sql
 │   │   ├── 002_mvp_foundation.sql
-│   │   └── 003_repair_workflow.sql
+│   │   ├── 003_repair_workflow.sql
+│   │   └── 004_bill_payments.sql
 │   └── src/
 │       ├── index.ts
 │       ├── config/
@@ -85,7 +86,7 @@ tether/
 │       ├── controllers/
 │       │   ├── auth.controller.ts
 │       │   ├── client.controller.ts
-│       │   ├── paymentHistory.controller.ts
+│       │   ├── billPayment.controller.ts
 │       │   ├── product.controller.ts
 │       │   ├── repair.controller.ts
 │       │   ├── sale.controller.ts
@@ -111,7 +112,7 @@ tether/
 │           ├── auth.route.ts
 │           ├── clients.route.ts
 │           ├── index.route.ts
-│           ├── paymentHistory.route.ts
+│           ├── billPayment.route.ts
 │           ├── product.route.ts
 │           ├── repair.route.ts
 │           ├── sale.route.ts
@@ -180,7 +181,7 @@ tether/
 │                   ├── authResponse.interface.ts
 │                   ├── client.interface.ts
 │                   ├── clientSummary.interface.ts
-│                   ├── paymentHistory.interface.ts
+│                   ├── billPayment.interface.ts
 │                   ├── product.interface.ts
 │                   ├── repair.interface.ts
 │                   ├── sale.interface.ts
@@ -402,15 +403,23 @@ All data endpoints (except login and health) require a valid JWT token via `Auth
 - `GET /api/sales/:id` - Get sale with items (receipt)
 - `POST /api/sales` - Create sale (transactional checkout)
 
-### Subscriptions *(Pro+ only)*
-- `GET /api/subscriptions?client_id=` - Get client subscriptions
-- `POST /api/subscriptions` - Create subscription
-- `PUT /api/subscriptions/:id` - Update subscription
+### Carrier accounts (a customer's phone line, internet...)
+- `GET /api/subscriptions?client_id=&q=&status=overdue,due_soon` - Accounts with their bill status and next due date
+- `GET /api/subscriptions/:id` - One account
+- `GET /api/subscriptions/:id/pin` - The account PIN (stored encrypted, shown only on request)
+- `POST /api/subscriptions` - Add an account (`client_id`, `carrier_id`, number, PIN, usual amount, due day)
+- `PUT /api/subscriptions/:id` - Edit an account
 
-### Payment History
-- `GET /api/payment-histories` - Get all payment records
-- `GET /api/payment-histories/:id` - Get payment by ID
-- `POST /api/payment-histories` - Create payment record
+### Bill payments
+- `GET /api/bill-payments?from=&to=&q=&client_id=&missing_confirmation=true` - Payments (dates in the store's time zone)
+- `GET /api/bill-payments/:id` - One payment (receipt)
+- `POST /api/bill-payments` - Take a payment for a saved account (`subscription_id`) or a typed carrier + number
+- `PATCH /api/bill-payments/:id/confirmation` - Add the carrier's confirmation number (changing one is admin-only)
+- `POST /api/bill-payments/:id/void` - Void with a reason (admins)
+- `GET /api/bill-payments/due` - Accounts overdue or due soon
+- `GET /api/bill-payments/report?from=&to=` - Commission report by carrier and payment service (admins)
+- `GET|POST|PUT /api/bill-payments/carriers` - The store's carriers with commission and fee (changes: admins)
+- `GET|POST|PUT /api/bill-payments/services` - Where payments are sent (changes: admins)
 
 ### Health Check
 - `GET /api/health` - API health status

@@ -73,13 +73,33 @@ Done:
 Still open: the Inventory page is a placeholder, so parts have to be added through the API/seed for now
 (covered in step 4).
 
-### 3. Carrier bill payments
+### 3. Carrier bill payments ✅
 - Carriers per store, with commission settings (step 1 defaults).
 - Payment entry: customer, carrier, account phone/number, amount (varies monthly; the plan amount is only a
   default), payment service used, **carrier confirmation number**, employee, time.
 - Account PINs encrypted like device passcodes.
 - Printed receipt.
 - Monthly commission report by carrier and payment service, so the store can check what the carrier paid.
+
+Done:
+- Migration `004_bill_payments.sql`: `carriers` (commission as % / $ per payment / none, and the store's
+  default customer fee), `bill_payment_services` (every store starts with "Carrier dealer site"), customer
+  accounts gain carrier, account number, name on account and an encrypted PIN, and `payment_history` became
+  the bill payment record (receipt number per store, fee, method, where it was sent, confirmation number,
+  expected commission, employee, void reason). Voided payments are kept.
+- Bill money is **not** store revenue, so it is kept out of `sales`; only the fee and the commission are the
+  store's. Carrier bills no longer count in "balance due" (that's money owed to the store).
+- Due status per account, in the store's time zone (new setting `timezone`): paid / due soon / overdue /
+  not due yet. A payment after the last due date covers the next one. "Due soon" window is a setting
+  (`bill_due_soon_days`). Unit tested in `utils/billCycle.test.ts`. This is what step 6 reminders will use.
+- Bill pay page: take a payment (find a saved account by phone/name/number, or type a carrier + number for a
+  walk-in and optionally save it to a customer), the day's payments with totals, add missing confirmation
+  numbers later, reprint, void (admins), "Due" list, commission report with CSV download (admins), and
+  setup for carriers, payment services and bill settings (admins). Common US carriers are one-click
+  suggestions, nothing is pre-loaded, so stores elsewhere aren't stuck with them.
+- The usual payment service is remembered per carrier on each device.
+- Customer page: accounts with status, "Pay bill", recent bill payments.
+- Only admins add carriers; staff pick from the list (accounts can't create carriers from a typed name).
 
 ### 4. Checkout (POS)
 - Cart with barcode scanning (scanners type into the search box like a keyboard).
