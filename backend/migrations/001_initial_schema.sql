@@ -1,3 +1,6 @@
+-- 001: Initial schema (consolidated from the old schema.sql / reset.ts).
+-- Never edit a migration after it has run on a real database: add a new one instead.
+
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 
 -- ========Tenants Table=========
@@ -91,7 +94,7 @@ CREATE TABLE IF NOT EXISTS payment_history (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
--- =========Payment History Table==========
+-- =========Payment History Index==========
 CREATE INDEX IF NOT EXISTS idx_payment_hist_sub_id ON payment_history(subscription_id);
 
 -- =========Users Table==========
@@ -137,45 +140,12 @@ CREATE TABLE IF NOT EXISTS products (
     -- Stores: {"color": "Red", "compatibility": "iPhone 14"}
     properties JSONB,
     
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
 
     -- CONSTRAINTS
     UNIQUE(tenant_id, barcode)  -- Each tenant can have unique barcodes for their products
 );
 
-
--- =========Sales Table=========
-CREATE TABLE IF NOT EXISTS sales (
-    -- Each sale transaction in the store (phone sale, accessory sale, repair charge)
-    id SERIAL PRIMARY KEY,
-    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
-
-    -- WHO DID IT?
-    user_id INTEGER REFERENCES users(id),
-    client_id INTEGER REFERENCES clients(id),
-    
-    -- WHAT WAS SOLD?
-    total_amount DECIMAL(10, 2) NOT NULL,
-    payment_method VARCHAR(50),
-    
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-
--- =========Sale Items Table==========
-CREATE TABLE IF NOT EXISTS sale_items (
-    -- Line items for each sale, linking products to sales with quantity and price at time of sale
-    id SERIAL PRIMARY KEY,
-    tenant_id UUID NOT NULL REFERENCES tenants(id), -- The tenant/store this sale belongs to
-
-    -- LINKS
-    sale_id INTEGER REFERENCES sales(id) ON DELETE CASCADE, -- The sale this item belongs to
-    product_id INTEGER REFERENCES products(id), -- The specific product sold
-    repair_ticket_id INTEGER REFERENCES repair_tickets(id), -- Optional link to a repair ticket if the sale is for a repair part
-    
-    -- DETAILS
-    quantity INTEGER NOT NULL,
-    price_at_sale DECIMAL(10, 2) NOT NULL
-);
 
 -- ========Client Devices Table=========
 CREATE TABLE IF NOT EXISTS client_devices (
@@ -225,6 +195,39 @@ CREATE TABLE IF NOT EXISTS repair_ticket_parts (
     
     quantity INTEGER DEFAULT 1,
     price_charged DECIMAL(10, 2) NOT NULL -- Locks in the price at the time of repair
+);
+
+-- =========Sales Table=========
+CREATE TABLE IF NOT EXISTS sales (
+    -- Each sale transaction in the store (phone sale, accessory sale, repair charge)
+    id SERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+
+    -- WHO DID IT?
+    user_id INTEGER REFERENCES users(id),
+    client_id INTEGER REFERENCES clients(id),
+    
+    -- WHAT WAS SOLD?
+    total_amount DECIMAL(10, 2) NOT NULL,
+    payment_method VARCHAR(50),
+    
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- =========Sale Items Table==========
+CREATE TABLE IF NOT EXISTS sale_items (
+    -- Line items for each sale, linking products to sales with quantity and price at time of sale
+    id SERIAL PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id), -- The tenant/store this sale belongs to
+
+    -- LINKS
+    sale_id INTEGER REFERENCES sales(id) ON DELETE CASCADE, -- The sale this item belongs to
+    product_id INTEGER REFERENCES products(id), -- The specific product sold
+    repair_ticket_id INTEGER REFERENCES repair_tickets(id), -- Optional link to a repair ticket if the sale is for a repair part
+    
+    -- DETAILS
+    quantity INTEGER NOT NULL,
+    price_at_sale DECIMAL(10, 2) NOT NULL
 );
 
 -- ========Client Lifetime Value View=========
@@ -278,7 +281,7 @@ LEFT JOIN (
     -- Calculate unpaid repair balances
     SELECT client_id, tenant_id, SUM(charge_amount - amount_paid) AS unpaid_repairs
     FROM repair_tickets
-    WHERE status != 'Paid' -- Assuming you add a 'Paid' status or check amount_paid < charge_amount
+    WHERE charge_amount > amount_paid
     GROUP BY client_id, tenant_id
 ) repairs ON repairs.client_id = c.id AND repairs.tenant_id = c.tenant_id
 LEFT JOIN (

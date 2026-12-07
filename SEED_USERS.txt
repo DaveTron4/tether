@@ -1,11 +1,12 @@
-Seeded Users (from db:reset)
-=============================
-All users share the same password: ADMIN_PASSWORD env variable
+Seeded Users (from npm run db:reset)
+=====================================
+All users share the same password: the ADMIN_PASSWORD env variable.
+At login, type the Store ID first (it is remembered on that device).
 
-Username            Role            Tenant
------------         -----------     -----------
-David               superadmin      system
-tetherAdmin         admin           tether
-tetherEmployee      employee        tether
-qfAdmin             admin           quickfix
-qfEmployee          employee        quickfix
+Store ID    Username            Role
+--------    -----------         -----------
+system      David               superadmin
+tether      tetherAdmin         admin
+tether      tetherEmployee      employee
+quickfix    qfAdmin             admin
+quickfix    qfEmployee          employee
