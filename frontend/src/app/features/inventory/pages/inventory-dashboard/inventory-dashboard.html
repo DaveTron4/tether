@@ -18,6 +18,18 @@
       {{ notice() }} <button type="button" aria-label="Dismiss" (click)="notice.set(null)">&times;</button>
     </div>
   }
+  @if (labelOffer(); as o) {
+    <div class="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-line bg-surface px-4 py-3">
+      <span class="text-ink">
+        @if (o.product.barcode) { Print labels for the {{ o.copies }} {{ o.product.name }} you just added? }
+        @else { {{ o.product.name }} has no barcode. Make one and print labels so it scans at checkout? }
+      </span>
+      <span class="flex gap-2">
+        <button type="button" class="btn-quiet" (click)="labelOffer.set(null)">Not now</button>
+        <button type="button" class="btn-primary-action" (click)="openOffer(o)">Print labels</button>
+      </span>
+    </div>
+  }
   @if (error()) {
     <div class="flex items-start justify-between gap-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700" role="alert">
       {{ error() }} <button type="button" aria-label="Dismiss" (click)="error.set(null)">&times;</button>
@@ -44,10 +56,19 @@
     }
   </div>
 
+  @if (selected().size > 0) {
+    <div class="flex flex-wrap items-center gap-3 rounded-[12px] bg-primary-light px-4 py-2.5 text-primary-ink">
+      <span class="font-semibold">{{ selected().size }} selected</span>
+      <button type="button" class="btn-primary-action" (click)="labelsForSelected()">Print labels</button>
+      <button type="button" class="font-semibold hover:underline" (click)="clearSelection()">Clear</button>
+    </div>
+  }
+
   <div class="overflow-x-auto rounded-lg border border-gray-200 bg-white">
     <table class="w-full text-left text-sm">
       <thead class="bg-gray-50 text-xs text-gray-500">
         <tr>
+          <th class="w-10 py-2 pl-3"><input type="checkbox" aria-label="Select all shown" [checked]="allShownSelected()" (change)="toggleAllShown($any($event.target).checked)" /></th>
           <th class="px-3 py-2">Product</th>
           <th class="px-3 py-2">Category</th>
           <th class="px-3 py-2 text-right">Price</th>
@@ -58,12 +79,13 @@
       </thead>
       <tbody class="divide-y divide-gray-100">
         @for (p of shown(); track p.id) {
-          <tr [class.opacity-50]="!p.is_active">
+          <tr [class.opacity-50]="!p.is_active" [class.bg-primary-light]="selected().has(p.id)">
+            <td class="py-2 pl-3"><input type="checkbox" [attr.aria-label]="'Select ' + p.name" [checked]="selected().has(p.id)" (change)="toggleSelected(p, $any($event.target).checked)" /></td>
             <td class="px-3 py-2">
               <span class="font-medium text-gray-900">{{ p.name }}</span>
               @if (!p.is_active) { <span class="status-badge ml-1 border-gray-200 bg-gray-100 text-gray-600">Archived</span> }
               <span class="block text-xs text-gray-500">
-                @if (p.barcode) { <span class="font-mono">{{ p.barcode }}</span> }
+                @if (p.barcode) { <span class="font-mono">{{ p.barcode }}</span> } @else if (!p.track_imei) { <span class="font-semibold text-warning">No barcode</span> }
                 @if (p.track_imei) { @if (p.barcode) { · } By IMEI }
                 @if (!p.is_taxable) { · No tax }
               </span>
@@ -76,6 +98,9 @@
               @if (isLow(p) && p.is_active) { <span class="block text-xs text-amber-700">Low</span> }
             </td>
             <td class="whitespace-nowrap px-3 py-2 text-right">
+              @if (p.is_active && (p.barcode || isAdmin())) {
+                <button type="button" class="mr-3 text-primary hover:underline" (click)="openLabels([p])">Labels</button>
+              }
               @if (p.track_imei) {
                 <button type="button" class="text-primary hover:underline" (click)="openUnits(p)">Phones</button>
                 @if (isAdmin() && p.is_active) { <button type="button" class="ml-3 text-primary hover:underline" (click)="openUnits(p, true)">Receive</button> }
@@ -89,7 +114,7 @@
             </td>
           </tr>
         } @empty {
-          <tr><td [attr.colspan]="isAdmin() ? 6 : 5" class="px-3 py-8 text-center text-gray-500">
+          <tr><td [attr.colspan]="isAdmin() ? 7 : 6" class="px-3 py-8 text-center text-gray-500">
             {{ loading() ? 'Loading…' : (search() || category() || lowStockOnly() ? 'No products match.' : 'No products yet.') }}
           </td></tr>
         }
@@ -128,4 +153,9 @@
       </div>
     </form>
   </div>
+}
+
+@if (labelsFor(); as l) {
+  <app-print-labels-modal [products]="l.products" [copies]="l.copies" [isAdmin]="isAdmin()"
+                          (changed)="onBarcodeMade($event)" (close)="labelsFor.set(null)" />
 }

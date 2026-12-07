@@ -20,6 +20,13 @@
           </select>
         </label>
       </div>
+      @if (!hasBarcode()) {
+        <label class="flex items-start gap-2 rounded-[10px] bg-surface-2 px-3 py-2.5 text-sm">
+          <input type="checkbox" formControlName="make_barcode" class="mt-0.5" />
+          <span><span class="font-semibold text-ink">No barcode on the box? Make one for this product</span>
+            <span class="block text-muted">Every item of this product shares it (for example, all wallet cases for one phone). Then print labels from Inventory.</span></span>
+        </label>
+      }
 
       <div class="grid grid-cols-2 gap-3">
         <label class="field">Price

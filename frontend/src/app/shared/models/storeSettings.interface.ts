@@ -13,6 +13,14 @@ export interface StoreProfile {
   currency: string;
 }
 
+export type LabelFormat = 'roll_2x1' | 'roll_225x125' | 'sheet_5160';
+
+export const LABEL_FORMATS: { value: LabelFormat; label: string; help: string }[] = [
+  { value: 'roll_2x1', label: 'Label printer, 2" × 1"', help: 'Small roll labels (Rollo, Zebra, DYMO and others)' },
+  { value: 'roll_225x125', label: 'Label printer, 2.25" × 1.25"', help: 'A common roll size, a little bigger' },
+  { value: 'sheet_5160', label: 'Sheets, Avery 5160', help: '30 labels on a letter page, for a regular printer' },
+];
+
 export interface StoreSettings {
   receipt_paper_width_mm: 58 | 80;
   receipt_footer: string | null;
@@ -40,6 +48,8 @@ export interface StoreSettings {
   brand_primary: string;              // the store's colors (#RRGGBB)
   brand_accent: string;
   brand_alert: string;
+  label_format: LabelFormat;          // product labels: label printer roll size, or Avery 5160 sheets
+  label_show_price: boolean;
   updated_at: string;
   store: StoreProfile;
 }

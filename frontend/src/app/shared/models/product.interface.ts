@@ -30,6 +30,7 @@ export interface ProductInput {
   min_stock_level?: number;
   track_imei?: boolean;        // only when adding
   is_taxable?: boolean;
+  generate_barcode?: boolean;  // no barcode: give it the store's next own barcode
 }
 
 export const PRODUCT_CATEGORIES = ['Phone', 'Tablet', 'Case', 'Screen protector', 'Charger', 'Cable', 'Audio', 'Part', 'Accessory', 'Service', 'Other'];

@@ -12,6 +12,7 @@ import { apiError } from '../../../../shared/utils/format';
   templateUrl: './product-form-modal.html',
 })
 export class ProductFormModal {
+  hasBarcode = signal(false);
   private products = inject(ProductService);
 
   /** The product to edit, or null to add one */
@@ -33,9 +34,13 @@ export class ProductFormModal {
     min_stock_level: new FormControl<number | null>(2, Validators.min(0)),
     track_imei: new FormControl(false, { nonNullable: true }),
     is_taxable: new FormControl(true, { nonNullable: true }),
+    // No barcode on the box: the store makes one (on by default for new products that aren't phones)
+    make_barcode: new FormControl(true, { nonNullable: true }),
   });
 
   ngOnInit() {
+    this.hasBarcode.set(!!this.product()?.barcode);
+    this.form.controls.barcode.valueChanges.subscribe((v) => this.hasBarcode.set(!!v.trim()));
     const p = this.product();
     if (p) {
       this.form.patchValue({
@@ -49,10 +54,14 @@ export class ProductFormModal {
         is_taxable: p.is_taxable,
       });
       this.form.controls.track_imei.disable();
+      this.form.controls.make_barcode.setValue(false);
     }
     // Phones are usually tracked by IMEI
     this.form.controls.category.valueChanges.subscribe((c) => {
-      if (!this.product() && (c === 'Phone' || c === 'Tablet')) this.form.controls.track_imei.setValue(true);
+      if (!this.product() && (c === 'Phone' || c === 'Tablet')) {
+        this.form.controls.track_imei.setValue(true);
+        this.form.controls.make_barcode.setValue(false);
+      }
     });
   }
 
@@ -72,6 +81,7 @@ export class ProductFormModal {
       min_stock_level: Number(v.min_stock_level ?? 0),
       is_taxable: v.is_taxable,
     };
+    if (!input.barcode && v.make_barcode) input.generate_barcode = true;
     const existing = this.product();
     if (!existing) {
       input.track_imei = v.track_imei;

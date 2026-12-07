@@ -60,6 +60,12 @@ There is no chart library. `features/dashboard/components/day-columns` draws a s
 as SVG in the store's main color. Hovering or tapping a day shows its numbers. Every chart has a
 "Show as table" switch and a text summary for screen readers.
 
+## Labels
+
+Product labels (`features/inventory/pages/labels-print`) are always black on white, whatever the theme,
+so they scan. `app-barcode` draws the bars with JsBarcode as SVG without text; the digits are printed
+underneath in HTML. Keep a quiet zone around the bars and check a change by scanning a printed label.
+
 ## Logo
 
 Until stores can upload a logo, `app-store-mark` shows the store's initials on its main color.

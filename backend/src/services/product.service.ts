@@ -4,6 +4,7 @@ import { fromCents } from '../utils/money.js';
 import { optionalText, requiredText, amountOrThrow } from '../utils/validate.js';
 import { checkImei } from '../utils/imei.js';
 import { checkLimit } from '../middleware/featureGate.middleware.js';
+import { storeBarcode } from '../utils/barcode.js';
 
 // ==========================================
 // Inventory
@@ -108,6 +109,7 @@ export const createProduct = async (db: PoolClient, tenantId: string, body: any)
             [tenantId, f.name, f.barcode, f.category, f.price, f.cost, f.min_stock_level, f.is_taxable,
              f.is_generic, f.properties, trackImei, stock]
         );
+        if (!f.barcode && wantsBarcode(body)) return assignStoreBarcode(db, tenantId, res.rows[0].id);
         return getProduct(db, tenantId, res.rows[0].id);
     } catch (err) {
         if (isUniqueViolation(err)) throw new HttpError(409, `Barcode ${f.barcode} is already used by another product`);
@@ -115,12 +117,43 @@ export const createProduct = async (db: PoolClient, tenantId: string, body: any)
     }
 };
 
+const wantsBarcode = (body: any) => optionalBool(body?.generate_barcode, 'generate_barcode') === true;
+
+/**
+ * Gives a product without a barcode the store's next own barcode (see utils/barcode.ts), so it can get a
+ * label and be scanned at checkout. One barcode per product: every item of that product shares it (e.g. all
+ * wallet cases for one phone model). A code someone already typed in by hand for another product is skipped.
+ */
+export const assignStoreBarcode = async (db: PoolClient, tenantId: string, id: number) => {
+    const product = await getProduct(db, tenantId, id);
+    if (product.barcode) throw new HttpError(409, `${product.name} already has barcode ${product.barcode}`);
+    // Lock the product row so two clicks can't give it two codes
+    await db.query('SELECT id FROM products WHERE id = $1 AND tenant_id = $2 FOR UPDATE', [id, tenantId]);
+    for (let attempt = 0; attempt < 50; attempt++) {
+        // The counter row is locked until the transaction ends, so two products never get the same number
+        const counter = await db.query(
+            `UPDATE store_settings SET next_store_barcode = next_store_barcode + 1
+             WHERE tenant_id = $1 RETURNING next_store_barcode - 1 AS n`,
+            [tenantId]
+        );
+        if (!counter.rows[0]) throw new HttpError(500, 'Store settings are missing');
+        const code = storeBarcode(Number(counter.rows[0].n));
+        const taken = await db.query('SELECT 1 FROM products WHERE tenant_id = $1 AND barcode = $2', [tenantId, code]);
+        if (taken.rows.length) continue;
+        await db.query('UPDATE products SET barcode = $1, updated_at = NOW() WHERE id = $2 AND tenant_id = $3', [code, id, tenantId]);
+        return getProduct(db, tenantId, id);
+    }
+    throw new HttpError(409, 'Could not find a free store barcode. Check for barcodes typed in by hand that start with 20.');
+};
+
 export const updateProduct = async (db: PoolClient, tenantId: string, id: number, body: any) => {
     await getProduct(db, tenantId, id);
     const f = productFields(body ?? {}, true);
     // Stock changes go through adjustStock (counted) or units (tracked), so they are deliberate
     const entries = Object.entries(f);
-    if (entries.length === 0) throw new HttpError(400, 'Nothing to update');
+    const generate = wantsBarcode(body);
+    if (entries.length === 0 && !generate) throw new HttpError(400, 'Nothing to update');
+    if (entries.length === 0) return assignStoreBarcode(db, tenantId, id);
     const sets = entries.map(([key], i) => `${key} = $${i + 1}`);
     try {
         await db.query(
@@ -132,7 +165,9 @@ export const updateProduct = async (db: PoolClient, tenantId: string, id: number
         if (isUniqueViolation(err)) throw new HttpError(409, `Barcode ${f.barcode} is already used by another product`);
         throw err;
     }
-    return getProduct(db, tenantId, id);
+    const updated = await getProduct(db, tenantId, id);
+    if (generate && !updated.barcode) return assignStoreBarcode(db, tenantId, id);
+    return updated;
 };
 
 /** Archive (hide from lists and checkout). Old sales keep pointing at it. */

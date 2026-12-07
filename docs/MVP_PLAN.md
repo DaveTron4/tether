@@ -217,8 +217,18 @@ some days, and the email service account itself (set up with the deploy in step 
   "New repair" and "Edit customer" work on the customer page.
 - Design notes: [`DESIGN.md`](DESIGN.md). API checks: `test/api/dashboard.api.mjs`.
 
-Not yet: barcode labels for products without one (approach A: one barcode per case type and phone model),
-then per-design variants; a store logo upload; the app's final name.
+### Store barcodes and labels
+- Products with no barcode get the store's own (approach A: one barcode per case type and phone model).
+  Codes are EAN-13 starting with `20`, the range GS1 keeps for in-store use, counted per store
+  (`store_settings.next_store_barcode`) and never repeated. Made when adding a product (on by default for
+  everything but phones) or later from Inventory or the label dialog. Admins only.
+- Label printing: pick products in Inventory (or "Labels" on a row), choose how many of each, print on a
+  2" x 1" or 2.25" x 1.25" roll or Avery 5160 sheets (skipping labels already used). Name, price and
+  barcode; existing barcodes print as EAN-13, UPC-A or Code 128. After adding stock, Tether offers to
+  print labels for it.
+- API checks: `test/api/barcodes.api.mjs`.
+
+Not yet: per-design variants of cases; a store logo upload; the app's final name.
 
 ### 7. Deploy and pilot
 - Hosting: Render (web service + managed Postgres). Email: Resend (free tier is enough for the pilot).

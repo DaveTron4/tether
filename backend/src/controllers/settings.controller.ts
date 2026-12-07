@@ -16,10 +16,13 @@ const SETTINGS_COLUMNS = 'receipt_paper_width_mm, receipt_footer, payment_method
     'timezone, bill_receipt_note, bill_due_soon_days, drawer_starting_cash, drawer_start_mode, day_close_by, blind_close, ' +
     'reminders_enabled, reminder_bill_due, reminder_bill_due_days, reminder_bill_overdue, reminder_bill_overdue_days, ' +
     'reminder_repair_ready, reminder_send_from, reminder_send_until, reminder_reply_to, reminder_templates, ' +
-    'brand_primary, brand_accent, brand_alert, updated_at';
+    'brand_primary, brand_accent, brand_alert, label_format, label_show_price, updated_at';
 
-// Reminder settings and the store's colors: column → how to check the value. Only the ones sent are changed.
+// Reminder settings, the store's colors and its product labels: column → how to check the value. Only the ones sent are changed.
+const LABEL_FORMATS = ['roll_2x1', 'roll_225x125', 'sheet_5160'];
 const REMINDER_FIELDS: Record<string, (v: unknown) => string | null> = {
+    label_format: (v) => (typeof v === 'string' && LABEL_FORMATS.includes(v) ? null : `must be one of: ${LABEL_FORMATS.join(', ')}`),
+    label_show_price: (v) => (typeof v === 'boolean' ? null : 'must be true or false'),
     reminders_enabled: (v) => (typeof v === 'boolean' ? null : 'must be true or false'),
     reminder_bill_due: (v) => (typeof v === 'boolean' ? null : 'must be true or false'),
     reminder_bill_overdue: (v) => (typeof v === 'boolean' ? null : 'must be true or false'),

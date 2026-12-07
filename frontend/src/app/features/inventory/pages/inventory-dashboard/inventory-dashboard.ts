@@ -8,11 +8,12 @@ import { PRODUCT_CATEGORIES, Product } from '../../../../shared/models/product.i
 import { apiError, money } from '../../../../shared/utils/format';
 import { ProductFormModal } from '../../components/product-form-modal/product-form-modal';
 import { ProductUnitsModal } from '../../components/product-units-modal/product-units-modal';
+import { PrintLabelsModal } from '../../components/print-labels-modal/print-labels-modal';
 
 // Inventory: what's on the shelf. Everyone can look; admins add products, receive stock and phones.
 @Component({
   selector: 'app-inventory-dashboard',
-  imports: [ProductFormModal, ProductUnitsModal],
+  imports: [ProductFormModal, ProductUnitsModal, PrintLabelsModal],
   templateUrl: './inventory-dashboard.html',
 })
 export class InventoryDashboard {
@@ -98,6 +99,49 @@ export class InventoryDashboard {
     this.load();
   }
 
+  // ---------- labels ----------
+  /** Products ticked in the list, to print labels for several at once */
+  selected = signal<Set<number>>(new Set());
+  labelsFor = signal<{ products: Product[]; copies: Record<number, number> } | null>(null);
+  /** After receiving stock or adding a product: offer labels for what came in */
+  labelOffer = signal<{ product: Product; copies: number } | null>(null);
+  allShownSelected = computed(() => this.shown().length > 0 && this.shown().every((p) => this.selected().has(p.id)));
+
+  toggleSelected(p: Product, on: boolean) {
+    this.selected.update((s) => {
+      const next = new Set(s);
+      if (on) next.add(p.id);
+      else next.delete(p.id);
+      return next;
+    });
+  }
+
+  clearSelection() {
+    this.selected.set(new Set());
+  }
+
+  toggleAllShown(on: boolean) {
+    this.selected.set(on ? new Set(this.shown().map((p) => p.id)) : new Set());
+  }
+
+  openLabels(products: Product[], copies: Record<number, number> = {}) {
+    this.labelOffer.set(null);
+    this.labelsFor.set({ products, copies });
+  }
+
+  openOffer(o: { product: Product; copies: number }) {
+    this.openLabels([o.product], { [o.product.id]: o.copies });
+  }
+
+  labelsForSelected() {
+    const ids = this.selected();
+    this.openLabels(this.products().filter((p) => ids.has(p.id)));
+  }
+
+  onBarcodeMade(p: Product) {
+    this.products.update((rows) => rows.map((r) => (r.id === p.id ? p : r)));
+  }
+
   // ---------- add / edit ----------
 
   onSaved(p: Product) {
@@ -105,6 +149,8 @@ export class InventoryDashboard {
     this.editing.set(null);
     this.notice.set(isNew ? `Added ${p.name}.` : `Saved ${p.name}.`);
     this.load();
+    // A new counted product with a barcode: offer labels for what was put on the shelf
+    if (isNew && !p.track_imei && p.barcode && p.stock_quantity > 0) this.labelOffer.set({ product: p, copies: p.stock_quantity });
     // A new phone product has nothing in stock yet: go straight to receiving its phones
     if (isNew && p.track_imei) this.openUnits(p, true);
   }
@@ -155,6 +201,7 @@ export class InventoryDashboard {
         this.stockOf.set(null);
         this.products.update((rows) => rows.map((r) => (r.id === updated.id ? updated : r)));
         this.notice.set(`${updated.name}: ${updated.stock_quantity} in stock.`);
+        if (this.stockMode() === 'add') this.labelOffer.set({ product: updated, copies: qty });
       },
       error: (err) => {
         this.stockSaving.set(false);

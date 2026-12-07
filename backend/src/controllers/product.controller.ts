@@ -21,6 +21,9 @@ const updateProductById = inTransaction((db, actor, req) => products.updateProdu
 // DELETE /api/products/:id  (admins) — archives it
 const deleteProductById = inTransaction((db, actor, req) => products.archiveProduct(db, actor.tenantId, idParam(req)));
 
+// POST /api/products/:id/barcode  (admins) — gives a product without a barcode the store's next own code
+const makeBarcode = inTransaction((db, actor, req) => products.assignStoreBarcode(db, actor.tenantId, idParam(req)));
+
 // POST /api/products/:id/stock  { add } or { set_quantity }  (admins)
 const adjustStock = inTransaction((db, actor, req) => products.adjustStock(db, actor.tenantId, idParam(req), req.body));
 
@@ -44,6 +47,7 @@ export default {
     updateProductById,
     deleteProductById,
     adjustStock,
+    makeBarcode,
     listUnits,
     receiveUnits,
     updateUnit,

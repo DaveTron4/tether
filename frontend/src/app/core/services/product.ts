@@ -31,6 +31,11 @@ export class ProductService {
     return this.http.put<Product>(`${this.apiUrl}/${id}`, changes);
   }
 
+  /** Gives a product without a barcode the store's next own barcode (admins) */
+  makeBarcode(id: number) {
+    return this.http.post<Product>(`${this.apiUrl}/${id}/barcode`, {});
+  }
+
   /** Archives it: hidden from lists and checkout, old sales keep it */
   archiveProduct(id: number) {
     return this.http.delete<{ archived: boolean }>(`${this.apiUrl}/${id}`);

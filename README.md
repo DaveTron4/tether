@@ -396,6 +396,10 @@ one by IMEI/serial (`track_imei`, phones).
 - `POST /api/products` - Add a product *(enforces product limit; barcode unique per store)*
 - `PUT /api/products/:id` - Edit (not stock)
 - `DELETE /api/products/:id` - Archive (hidden from lists and checkout; old sales keep it)
+- `POST /api/products/:id/barcode` - Make the store's own barcode for a product that has none *(admin)*.
+  Store codes are EAN-13 starting with `20` (the range GS1 keeps for in-store use), counted per store and
+  never repeated. `POST`/`PUT /api/products` also take `generate_barcode: true` to make one when no
+  barcode is typed.
 - `POST /api/products/:id/stock` - Counted products: `{ add }` a delivery or `{ set_quantity }` after a count
 - `GET /api/products/:id/units?status=in_stock|sold|removed` - The phones of an IMEI product
 - `POST /api/products/:id/units` - Receive phones: `{ imeis: [], condition, carrier_lock, color, storage, cost, price }`
@@ -439,6 +443,8 @@ one by IMEI/serial (`track_imei`, phones).
 - `PUT /api/settings` (admins) takes `drawer_starting_cash` (the cash to start each day, or before the first
   close when carrying over), `drawer_start_mode` (`fixed` | `carry_over`), `day_close_by` (`anyone` |
   `admins`) and `blind_close` (true/false)
+- `PUT /api/settings` (admins) also takes `label_format` (`roll_2x1` | `roll_225x125` | `sheet_5160`) and
+  `label_show_price` (true/false) for product labels
 
 ### Home dashboard
 - `GET /api/dashboard` - Today's store money and sales (with the same day last week), bill payments, repairs

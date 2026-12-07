@@ -44,6 +44,12 @@ export const routes: Routes = [
         canActivate: [authGuard],
     },
 
+    {
+        path: 'print/labels',
+        loadComponent: () => import('./features/inventory/pages/labels-print/labels-print').then((m) => m.LabelsPrint),
+        canActivate: [authGuard],
+    },
+
     // Customers' unsubscribe link from a reminder email (public, no login)
     {
         path: 'unsubscribe',

@@ -23,6 +23,11 @@ export class PrintService {
     this.printUrl(`/print/end-of-day/${day}?autoprint=1`);
   }
 
+  /** Product labels: [product id, how many] pairs; skip = labels already used on a sheet */
+  printLabels(items: Array<[number, number]>, skip = 0, format?: string) {
+    this.printUrl(`/print/labels?${labelQuery(items, skip)}${format ? `&format=${format}` : ''}&autoprint=1`);
+  }
+
   private printUrl(url: string) {
     // Only one print frame at a time: drop the previous one
     if (this.frame) this.frame.parentNode?.removeChild(this.frame);
@@ -37,3 +42,7 @@ export class PrintService {
     this.frame = frame;
   }
 }
+
+/** items=12x3,15x1 (product 12, 3 labels; product 15, 1 label) */
+export const labelQuery = (items: Array<[number, number]>, skip = 0) =>
+  `items=${items.filter(([, n]) => n > 0).map(([id, n]) => `${id}x${n}`).join(',')}` + (skip > 0 ? `&skip=${skip}` : '');
