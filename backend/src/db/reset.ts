@@ -110,7 +110,7 @@ const seedClientsTable = async () => {
 
 
 // ==========================================
-// 3. SUBSCRIPTIONS (Phone & WiFi Plans)
+// 3. CARRIERS & CUSTOMER ACCOUNTS (bill payments)
 // ==========================================
 
 const seedSubscriptionsTable = async () => {
@@ -125,17 +125,31 @@ const seedSubscriptionsTable = async () => {
         return;
     }
 
+    // The store's carriers: how each pays commission, and the fee the store charges per payment
     await pool.query(`
-        INSERT INTO subscriptions (tenant_id, client_id, service_type, carrier, plan_amount, payment_due_day)
-        VALUES ($1, $2, 'Phone', 'T-Mobile', 50.00, 15)
+        INSERT INTO carriers (tenant_id, name, service_type, commission_type, commission_value, customer_fee) VALUES
+            ($1, 'Metro by T-Mobile', 'Phone', 'percent', 3.00, 3.00),
+            ($1, 'T-Mobile', 'Phone', 'percent', 2.00, 0),
+            ($1, 'Cricket Wireless', 'Phone', 'flat', 1.50, 3.00),
+            ($1, 'Xfinity', 'Internet', 'none', 0, 0)
+    `, [tenantId]);
+    // "Carrier dealer site" is added for every store by the migration
+    await pool.query(
+        "INSERT INTO bill_payment_services (tenant_id, name) VALUES ($1, 'Multi-carrier payment portal')",
+        [tenantId]
+    );
+
+    await pool.query(`
+        INSERT INTO subscriptions (tenant_id, client_id, service_type, carrier_id, carrier, account_number, plan_amount, payment_due_day)
+        SELECT $1, $2, 'Phone', id, name, '4046989528', 50.00, 15 FROM carriers WHERE tenant_id = $1 AND name = 'T-Mobile'
     `, [tenantId, clientId]);
 
     await pool.query(`
-        INSERT INTO subscriptions (tenant_id, client_id, service_type, carrier, plan_amount, payment_due_day)
-        VALUES ($1, $2, 'WiFi', 'Xfinity', 89.99, 1)
+        INSERT INTO subscriptions (tenant_id, client_id, service_type, carrier_id, carrier, account_number, plan_amount, payment_due_day)
+        SELECT $1, $2, 'Internet', id, name, '8774-1029-3384', 89.99, 1 FROM carriers WHERE tenant_id = $1 AND name = 'Xfinity'
     `, [tenantId, clientId]);
 
-    console.log("🌱 Subscriptions seeded (Phone & WiFi for John Doe)");
+    console.log("🌱 Carriers and accounts seeded (T-Mobile & Xfinity for John Doe)");
 };
 
 // ==========================================
@@ -270,24 +284,30 @@ const seedSalesTables = async () => {
 
 const seedPaymentHistoryTable = async () => {
     const tenantId = await getTenantId();
-    const subscriptionRes = await pool.query(
-        "SELECT id FROM subscriptions WHERE tenant_id = $1 ORDER BY id ASC LIMIT 1",
+    const accountRes = await pool.query(
+        "SELECT id, client_id, carrier_id, carrier, account_number FROM subscriptions WHERE tenant_id = $1 ORDER BY id ASC LIMIT 1",
         [tenantId]
     );
-    const subscriptionId = subscriptionRes.rows[0]?.id;
+    const account = accountRes.rows[0];
 
-    if (!subscriptionId) {
+    if (!account) {
         console.warn('⚠️ No subscription found for payment history seed');
         return;
     }
 
+    // Last month's T-Mobile payment: $50 sent to the carrier, 2% commission expected
     await pool.query(
-        `INSERT INTO payment_history (tenant_id, subscription_id, amount_paid, status)
-         VALUES ($1, $2, $3, $4)`,
-        [tenantId, subscriptionId, 50.00, 'Paid']
+        `INSERT INTO payment_history (tenant_id, receipt_number, subscription_id, client_id, carrier_id, carrier_name,
+             account_number, payment_service_id, payment_service_name, amount_paid, customer_fee, payment_method,
+             confirmation_number, commission_amount, user_id, status, paid_at)
+         SELECT $1, 1, $2, $3, $4, $5, $6, svc.id, svc.name, 50.00, 0, 'Cash', 'TMO-58213904', 1.00,
+                (SELECT id FROM users WHERE tenant_id = $1 ORDER BY id LIMIT 1), 'Paid', NOW() - INTERVAL '25 days'
+         FROM bill_payment_services svc WHERE svc.tenant_id = $1 AND svc.name = 'Carrier dealer site'`,
+        [tenantId, account.id, account.client_id, account.carrier_id, account.carrier, account.account_number]
     );
+    await pool.query('UPDATE store_settings SET next_bill_receipt_number = 2 WHERE tenant_id = $1', [tenantId]);
 
-    console.log('🌱 Payment history seeded');
+    console.log('🌱 Bill payment seeded');
 };
 
 // ==========================================
