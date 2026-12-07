@@ -1,83 +1,31 @@
-<nav
-  class="app-sidebar"
-  [class.expanded]="expanded"
-  (mouseenter)="onMouseEnter()"
-  (mouseleave)="onMouseLeave()"
-  (focusin)="onFocus()"
-  (focusout)="onBlur()"
-  tabindex="0"
->
-    <ul class="sidebar-menu">
-        <!-- Repeat for each section: change href/icon/label -->
-        <li class="sidebar-item">
-            <a routerLink="/dashboard" class="sidebar-btn" title="Dashboard">
-                <lucide-icon name="home" class="sidebar-icon" aria-hidden="true"></lucide-icon>
-                <span class="sidebar-label" [class.visible]="expanded">Dashboard</span>
-            </a>
-        </li>
-        <li class="sidebar-item">
-            <a routerLink="/checkout" class="sidebar-btn" title="Checkout">
-                <lucide-icon name="shopping-cart" class="sidebar-icon" aria-hidden="true"></lucide-icon>
-                <span class="sidebar-label" [class.visible]="expanded">Checkout</span>
-            </a>
-        </li>
-        <li class="sidebar-item">
-            <a routerLink="/end-of-day" class="sidebar-btn" title="End of day">
-                <lucide-icon name="calculator" class="sidebar-icon" aria-hidden="true"></lucide-icon>
-                <span class="sidebar-label" [class.visible]="expanded">End of day</span>
-            </a>
-        </li>
-        <li class="sidebar-item">
-            <a routerLink="/inventory" class="sidebar-btn" title="Inventory">
-                <lucide-icon name="package" class="sidebar-icon" aria-hidden="true"></lucide-icon>
-                <span class="sidebar-label" [class.visible]="expanded">Inventory</span>
-            </a>
-        </li>
-        <li class="sidebar-item">
-            <a routerLink="/clients" class="sidebar-btn" title="Customers">
-                <lucide-icon name="users" class="sidebar-icon" aria-hidden="true"></lucide-icon>
-                <span class="sidebar-label" [class.visible]="expanded">Customers</span>
-            </a>
-        </li>
-        @if (canAccessRepairs()) {
-            <li class="sidebar-item">
-                <a routerLink="/repairs" class="sidebar-btn" title="Repairs">
-                    <lucide-icon name="wrench" class="sidebar-icon" aria-hidden="true"></lucide-icon>
-                    <span class="sidebar-label" [class.visible]="expanded">Repairs</span>
-                </a>
-            </li>
-        }
-        @if (canAccessBills()) {
-            <li class="sidebar-item">
-                <a routerLink="/bills" class="sidebar-btn" title="Bill pay">
-                    <lucide-icon name="receipt" class="sidebar-icon" aria-hidden="true"></lucide-icon>
-                    <span class="sidebar-label" [class.visible]="expanded">Bill pay</span>
-                </a>
-            </li>
-        }
-        <li class="sidebar-item">
-            <a routerLink="/reminders" class="sidebar-btn" title="Reminders">
-                <lucide-icon name="bell" class="sidebar-icon" aria-hidden="true"></lucide-icon>
-                <span class="sidebar-label" [class.visible]="expanded">Reminders</span>
-            </a>
-        </li>
-        <li class="sidebar-item">
-            <a routerLink="/orders" class="sidebar-btn" title="Orders">
-                <lucide-icon name="box" class="sidebar-icon" aria-hidden="true"></lucide-icon>
-                <span class="sidebar-label" [class.visible]="expanded">Orders</span>
-            </a>
-        </li>
+<nav class="flex h-full w-[264px] flex-col bg-surface px-3 pb-4" aria-label="Main menu">
+  <div class="flex items-center gap-3 px-2 py-4">
+    <app-store-mark [name]="storeName()" />
+    <div class="min-w-0 flex-1">
+      <p class="truncate text-[1.05rem] font-bold leading-tight text-ink">{{ storeName() }}</p>
+      <p class="text-xs capitalize text-muted">{{ tier() }} plan</p>
+    </div>
+    <button type="button" class="icon-btn lg:hidden" aria-label="Close menu" (click)="close.emit()">
+      <lucide-icon name="x" class="h-5 w-5" aria-hidden="true"></lucide-icon>
+    </button>
+  </div>
 
-        <!-- Admin-only items -->
-        @if (isAdminOrAbove()) {
-            <li class="sidebar-item">
-                <a routerLink="/employees" class="sidebar-btn" title="Employees">
-                    <lucide-icon name="user-plus" class="sidebar-icon" aria-hidden="true"></lucide-icon>
-                    <span class="sidebar-label" [class.visible]="expanded">Employees</span>
-                </a>
+  <div class="flex-1 overflow-y-auto">
+    @for (group of groups; track group.label) {
+      @if (group.label) { <p class="nav-group">{{ group.label }}</p> }
+      <ul class="flex flex-col gap-0.5">
+        @for (item of group.items; track item.path) {
+          @if (visible(item)) {
+            <li>
+              <a [routerLink]="item.path" routerLinkActive="active" #rla="routerLinkActive"
+                 [attr.aria-current]="rla.isActive ? 'page' : null" class="nav-link" (click)="navigate.emit()">
+                <lucide-icon [name]="item.icon" class="nav-icon" aria-hidden="true"></lucide-icon>
+                <span>{{ item.label }}</span>
+              </a>
             </li>
+          }
         }
-
-        <!-- add more items -->
-    </ul>
+      </ul>
+    }
+  </div>
 </nav>

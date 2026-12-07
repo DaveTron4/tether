@@ -14,7 +14,7 @@ export const featureGuard = (feature: string): CanActivateFn => {
     const router = inject(Router);
 
     if (planService.loaded()) {
-      return planService.canAccess(feature) || router.createUrlTree(['/inventory']);
+      return planService.canAccess(feature) || router.createUrlTree(['/dashboard']);
     }
 
     // Opening a page directly (or refreshing it): the guard runs before the layout has loaded the plan,
@@ -29,7 +29,7 @@ export const featureGuard = (feature: string): CanActivateFn => {
           return true;
         }
 
-        return router.createUrlTree(['/inventory']);
+        return router.createUrlTree(['/dashboard']);
       })
     );
   };

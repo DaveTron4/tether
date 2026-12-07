@@ -7,7 +7,7 @@ import { SignupPage } from './features/auth/pages/signup-page/signup-page';
 import { SignupSuccess } from './features/auth/pages/signup-success/signup-success';
 import { SignupCancel } from './features/auth/pages/signup-cancel/signup-cancel';
 import { EmployeeList } from './features/employees/pages/employee-list/employee-list';
-// import { NotFoundPage } from './shared/pages/not-found/not-found';
+import { NotFoundPage } from './shared/pages/not-found/not-found';
 
 // Import Guards
 import { authGuard } from './core/guards/auth-guard';
@@ -73,6 +73,17 @@ export const routes: Routes = [
         component: MainLayout,
         canActivate: [authGuard],
         children: [
+            // Home: today's numbers and what needs someone
+            {
+                path: 'dashboard',
+                loadComponent: () => import('./features/dashboard/pages/dashboard/dashboard').then((m) => m.Dashboard),
+            },
+            {
+                path: 'settings',
+                loadComponent: () => import('./features/settings/pages/settings/settings').then((m) => m.Settings),
+                canActivate: [adminGuard],
+            },
+
             // =====================
             // Checkout (the register) and inventory
             // ====================
@@ -133,14 +144,9 @@ export const routes: Routes = [
             // =====================
             // Default route
             // ====================
-            { path: '', redirectTo: '/checkout', pathMatch: 'full' },
+            { path: '', redirectTo: '/dashboard', pathMatch: 'full' },
         ]
     },
 
-    // {
-    //     path: '**',
-    //     component: NotFoundPage
-    // },
-
-     
+    { path: '**', component: NotFoundPage },
 ];

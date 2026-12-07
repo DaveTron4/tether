@@ -15,9 +15,10 @@ export const MODULE_KEYS = ['repairs', 'bill_payments', 'serialized_inventory', 
 const SETTINGS_COLUMNS = 'receipt_paper_width_mm, receipt_footer, payment_methods, enabled_modules, repair_terms, ' +
     'timezone, bill_receipt_note, bill_due_soon_days, drawer_starting_cash, drawer_start_mode, day_close_by, blind_close, ' +
     'reminders_enabled, reminder_bill_due, reminder_bill_due_days, reminder_bill_overdue, reminder_bill_overdue_days, ' +
-    'reminder_repair_ready, reminder_send_from, reminder_send_until, reminder_reply_to, reminder_templates, updated_at';
+    'reminder_repair_ready, reminder_send_from, reminder_send_until, reminder_reply_to, reminder_templates, ' +
+    'brand_primary, brand_accent, brand_alert, updated_at';
 
-// Customer reminder settings: column → how to check the value. Only the ones sent are changed.
+// Reminder settings and the store's colors: column → how to check the value. Only the ones sent are changed.
 const REMINDER_FIELDS: Record<string, (v: unknown) => string | null> = {
     reminders_enabled: (v) => (typeof v === 'boolean' ? null : 'must be true or false'),
     reminder_bill_due: (v) => (typeof v === 'boolean' ? null : 'must be true or false'),
@@ -31,6 +32,10 @@ const REMINDER_FIELDS: Record<string, (v: unknown) => string | null> = {
         v === null || v === '' || (typeof v === 'string' && v.length <= 100 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim()))
             ? null : 'must be an email address',
     reminder_templates: (v) => validateTemplates(v),
+    // The store's colors (#RRGGBB)
+    brand_primary: (v) => (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? null : 'must be a color like #1E8BF0'),
+    brand_accent: (v) => (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? null : 'must be a color like #DEF01D'),
+    brand_alert: (v) => (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? null : 'must be a color like #F0281D'),
 };
 
 // The store's own details (tenants table), with their maximum lengths
@@ -209,6 +214,7 @@ const updateSettings = async (req: AuthRequest, res: Response) => {
                 const v = req.body[f];
                 if (f === 'reminder_templates') return JSON.stringify(v);
                 if (f === 'reminder_reply_to') return typeof v === 'string' && v.trim() ? v.trim() : null;
+                if (f.startsWith('brand_')) return String(v).toUpperCase();
                 return v;
             });
             const updated = await db.query(

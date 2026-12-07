@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { testProviders } from '../../../../../testing/providers';
 
 import { SubscriptionFormModal } from './subscription-form-modal';
 
@@ -8,7 +9,8 @@ describe('SubscriptionFormModal', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [SubscriptionFormModal]
+      imports: [SubscriptionFormModal],
+      providers: testProviders,
     })
     .compileComponents();
 

@@ -1,0 +1,248 @@
+<div class="page">
+  <!-- Greeting and the two things people start most often -->
+  <header class="flex flex-wrap items-end justify-between gap-4">
+    <div>
+      <h1 class="page-title">{{ greeting() }}{{ firstName() ? ', ' + firstName() : '' }}</h1>
+      <p class="page-subtitle">
+        {{ todayLabel() || 'Today' }}
+        @if (data()?.day_closed_at) { <span> · The day is closed</span> }
+      </p>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      <a routerLink="/checkout" class="btn-primary-action"><lucide-icon name="shopping-cart" [size]="20" />New sale</a>
+      @if (canRepairs()) {
+        <a routerLink="/repairs" class="btn-outline"><lucide-icon name="wrench" [size]="20" />New repair</a>
+      }
+      @if (canBills()) {
+        <a routerLink="/bills" class="btn-outline"><lucide-icon name="receipt" [size]="20" />Pay a bill</a>
+      }
+    </div>
+  </header>
+
+  @if (error()) {
+    <div class="alert-error flex items-center justify-between gap-3" role="alert">
+      <span>{{ error() }}</span>
+      <button type="button" class="btn-outline" (click)="load()"><lucide-icon name="refresh-cw" [size]="18" />Try again</button>
+    </div>
+  }
+
+  @if (loading() && !data()) {
+    <div class="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5" aria-hidden="true">
+      @for (i of [1, 2, 3, 4, 5]; track i) {
+        <div class="panel h-[132px] animate-pulse"><div class="h-4 w-24 rounded bg-surface-3"></div><div class="mt-4 h-8 w-20 rounded bg-surface-3"></div></div>
+      }
+    </div>
+    <div class="panel h-[300px] animate-pulse" aria-hidden="true"></div>
+    <p class="sr-only" role="status">Loading today's numbers</p>
+  }
+
+  @if (data(); as d) {
+    <!-- ======== Quick numbers ======== -->
+    <section aria-label="Today at a glance" class="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3"
+             [class.xl:grid-cols-4]="kpiCount() === 4" [class.xl:grid-cols-5]="kpiCount() === 5">
+      @if (d.show_money) {
+        <a routerLink="/end-of-day" class="kpi">
+          <span class="kpi-label">Store money today</span>
+          <span class="kpi-value money">{{ money(d.today_summary.store_money) }}</span>
+          @if (moneyTrend(); as t) {
+            <span class="kpi-note" [class.text-success]="t.dir === 'up'">
+              <lucide-icon [name]="t.dir === 'up' ? 'trending-up' : t.dir === 'down' ? 'trending-down' : 'minus'" [size]="16" />{{ t.text }}
+            </span>
+          }
+        </a>
+      }
+
+      <a routerLink="/end-of-day" class="kpi">
+        <span class="kpi-label">Sales today</span>
+        <span class="kpi-value">{{ d.today_summary.sales }}</span>
+        @if (salesTrend(); as t) {
+          <span class="kpi-note" [class.text-success]="t.dir === 'up'">
+            <lucide-icon [name]="t.dir === 'up' ? 'trending-up' : t.dir === 'down' ? 'trending-down' : 'minus'" [size]="16" />{{ t.text }}
+          </span>
+        }
+        @if (canBills() && d.today_summary.bill_payments) {
+          <span class="kpi-note">{{ d.today_summary.bill_payments }} bill {{ d.today_summary.bill_payments === 1 ? 'payment' : 'payments' }} too</span>
+        }
+      </a>
+
+      @if (canRepairs() && d.repairs; as r) {
+        <a routerLink="/repairs" class="kpi" [class.kpi-attention]="r.ready_count > 0">
+          <span class="kpi-label">Ready for pickup</span>
+          <span class="kpi-value">{{ r.ready_count }}</span>
+          <span class="kpi-note">
+            @if (r.ready_count > 0) { Oldest: {{ waitingText(oldestWaiting()).toLowerCase() }} }
+            @else { {{ r.in_progress }} being worked on }
+          </span>
+        </a>
+      }
+
+      @if (canBills() && d.bills; as b) {
+        <a routerLink="/bills" class="kpi" [class.kpi-attention]="b.overdue_count > 0">
+          <span class="kpi-label">Bills to call about</span>
+          <span class="kpi-value">{{ b.overdue_count + b.due_soon_count }}</span>
+          <span class="kpi-note">{{ b.overdue_count }} late, {{ b.due_soon_count }} due soon</span>
+        </a>
+      }
+
+      <a routerLink="/inventory" class="kpi" [class.kpi-attention]="d.low_stock.count > 0">
+        <span class="kpi-label">Running low</span>
+        <span class="kpi-value">{{ d.low_stock.count }}</span>
+        <span class="kpi-note">{{ d.low_stock.count === 1 ? 'product' : 'products' }} at or below the minimum</span>
+      </a>
+
+      @if (d.commission_this_month; as c) {
+        <a routerLink="/bills" class="kpi">
+          <span class="kpi-label">Commission this month</span>
+          <span class="kpi-value money">{{ money(c.amount) }}</span>
+          <span class="kpi-note">From {{ c.payments }} bill {{ c.payments === 1 ? 'payment' : 'payments' }}</span>
+        </a>
+      }
+    </section>
+
+    <!-- ======== Last 14 days + what's selling ======== -->
+    <div class="grid gap-4 xl:grid-cols-3">
+      <section class="panel xl:col-span-2" aria-labelledby="chart-title">
+        <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 id="chart-title" class="panel-title mb-0">{{ d.show_money ? 'Store money' : 'Sales' }}, last 14 days</h2>
+            <p class="text-sm text-muted">
+              @if (d.show_money) { {{ money(chartTotal()) }} in all. Sales before tax and bill fees, after refunds. }
+              @else { {{ chartTotal() }} sales in all. }
+            </p>
+          </div>
+          <button type="button" class="btn-quiet min-h-10 text-sm" (click)="showTable.set(!showTable())" [attr.aria-pressed]="showTable()">
+            <lucide-icon [name]="showTable() ? 'chart-column' : 'table'" [size]="18" />{{ showTable() ? 'Show chart' : 'Show as table' }}
+          </button>
+        </div>
+        @if (!showTable()) {
+          <app-day-columns [data]="chart()" [format]="d.show_money ? moneyAxis : countAxis" [label]="d.show_money ? 'Store money per day' : 'Sales per day'" />
+        } @else {
+          <div class="max-h-[260px] overflow-auto rounded-[10px] border border-line">
+            <table class="data-table">
+              <thead><tr><th>Day</th>@if (d.show_money) { <th class="text-right">Store money</th> }<th class="text-right">Sales</th><th class="text-right">Bill payments</th></tr></thead>
+              <tbody>
+                @for (day of d.days.slice().reverse(); track day.day) {
+                  <tr>
+                    <td>{{ chartDay(day.day) }}</td>
+                    @if (d.show_money) { <td class="money text-right">{{ money(day.store_money) }}</td> }
+                    <td class="text-right">{{ day.sales }}</td>
+                    <td class="text-right">{{ day.bill_payments }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </section>
+
+      <section class="panel" aria-labelledby="top-title">
+        <h2 id="top-title" class="panel-title">Best sellers, last 30 days</h2>
+        @if (d.top_products.length) {
+          <ol class="flex flex-col">
+            @for (p of d.top_products; track p.name) {
+              <li class="flex items-center gap-3 border-t border-line py-3 first:border-t-0 first:pt-0">
+                <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-3 text-sm font-bold text-ink-2">{{ $index + 1 }}</span>
+                <span class="min-w-0 flex-1">
+                  <span class="block truncate font-semibold text-ink">{{ p.name }}</span>
+                  <span class="block text-sm text-muted">{{ p.quantity }} sold</span>
+                </span>
+                @if (p.sold !== null) { <span class="money text-sm font-semibold text-ink-2">{{ money(p.sold) }}</span> }
+              </li>
+            }
+          </ol>
+        } @else {
+          <p class="text-muted">Nothing sold in the last 30 days yet. Sales from Checkout show up here.</p>
+        }
+      </section>
+    </div>
+
+    <!-- ======== People and products that need something ======== -->
+    <div class="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
+      @if (canRepairs() && d.repairs; as r) {
+        <section class="panel" aria-labelledby="ready-title">
+          <div class="mb-3 flex items-center justify-between gap-2">
+            <h2 id="ready-title" class="panel-title mb-0">Ready for pickup</h2>
+            <a routerLink="/repairs" class="text-sm font-semibold text-primary-ink hover:underline">All repairs</a>
+          </div>
+          @if (r.ready.length) {
+            <ul class="flex flex-col">
+              @for (t of r.ready; track t.id) {
+                <li class="border-t border-line first:border-t-0">
+                  <a [routerLink]="['/repairs', t.id]" class="-mx-2 flex items-center gap-3 rounded-[10px] px-2 py-3 hover:bg-surface-2">
+                    <span class="min-w-0 flex-1">
+                      <span class="block truncate font-semibold text-ink">{{ t.client_name }}</span>
+                      <span class="block truncate text-sm text-muted">#{{ t.ticket_number }}{{ t.device_label ? ' · ' + t.device_label : '' }}</span>
+                    </span>
+                    <span class="flex flex-col items-end gap-1 text-sm">
+                      <span class="status-badge border-transparent" [class.attention]="t.days_waiting >= 3" [class.bg-surface-3]="t.days_waiting < 3">{{ waitingText(t.days_waiting) }}</span>
+                      @if (t.balance > 0) { <span class="money text-muted">Owes {{ money(t.balance) }}</span> }
+                    </span>
+                  </a>
+                </li>
+              }
+            </ul>
+            @if (r.ready_count > r.ready.length) { <p class="mt-2 text-sm text-muted">And {{ r.ready_count - r.ready.length }} more</p> }
+          } @else {
+            <div class="flex items-center gap-3 text-muted"><lucide-icon name="circle-check" [size]="22" class="text-success" />No finished repairs waiting.</div>
+          }
+          @if (r.late > 0) {
+            <p class="mt-3 rounded-[10px] bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">{{ r.late }} {{ r.late === 1 ? 'repair is' : 'repairs are' }} past the promised time.</p>
+          }
+        </section>
+      }
+
+      @if (canBills() && d.bills; as b) {
+        <section class="panel" aria-labelledby="bills-title">
+          <div class="mb-3 flex items-center justify-between gap-2">
+            <h2 id="bills-title" class="panel-title mb-0">Bills to call about</h2>
+            <a routerLink="/bills" class="text-sm font-semibold text-primary-ink hover:underline">Bill pay</a>
+          </div>
+          @if (b.accounts.length) {
+            <ul class="flex flex-col">
+              @for (a of b.accounts; track a.id) {
+                <li class="border-t border-line first:border-t-0">
+                  <a [routerLink]="['/clients', a.client_id]" class="-mx-2 flex items-center gap-3 rounded-[10px] px-2 py-3 hover:bg-surface-2">
+                    <span class="min-w-0 flex-1">
+                      <span class="block truncate font-semibold text-ink">{{ a.client_name }}</span>
+                      <span class="block truncate text-sm text-muted">{{ a.carrier }}{{ a.client_phone ? ' · ' + phone(a.client_phone) : '' }}</span>
+                    </span>
+                    <span class="status-badge border-transparent" [class.attention]="a.status === 'overdue'" [class.bg-surface-3]="a.status !== 'overdue'">{{ billText(a) }}</span>
+                  </a>
+                </li>
+              }
+            </ul>
+          } @else {
+            <div class="flex items-center gap-3 text-muted"><lucide-icon name="circle-check" [size]="22" class="text-success" />No bills late or due soon.</div>
+          }
+        </section>
+      }
+
+      <section class="panel" aria-labelledby="stock-title">
+        <div class="mb-3 flex items-center justify-between gap-2">
+          <h2 id="stock-title" class="panel-title mb-0">Running low</h2>
+          <a routerLink="/inventory" class="text-sm font-semibold text-primary-ink hover:underline">Inventory</a>
+        </div>
+        @if (d.low_stock.items.length) {
+          <ul class="flex flex-col">
+            @for (p of d.low_stock.items; track p.id) {
+              <li class="border-t border-line first:border-t-0">
+                <a routerLink="/inventory" [queryParams]="{ q: p.name }" class="-mx-2 flex items-center gap-3 rounded-[10px] px-2 py-3 hover:bg-surface-2">
+                  <span class="min-w-0 flex-1">
+                    <span class="block truncate font-semibold text-ink">{{ p.name }}</span>
+                    <span class="block text-sm text-muted">Keep at least {{ p.min_stock_level }}</span>
+                  </span>
+                  <span class="status-badge border-transparent" [class.attention]="p.stock_quantity === 0" [class.bg-surface-3]="p.stock_quantity > 0">
+                    {{ p.stock_quantity === 0 ? 'Out of stock' : p.stock_quantity + ' left' }}
+                  </span>
+                </a>
+              </li>
+            }
+          </ul>
+          @if (d.low_stock.count > d.low_stock.items.length) { <p class="mt-2 text-sm text-muted">And {{ d.low_stock.count - d.low_stock.items.length }} more</p> }
+        } @else {
+          <div class="flex items-center gap-3 text-muted"><lucide-icon name="circle-check" [size]="22" class="text-success" />Everything is above its minimum.</div>
+        }
+      </section>
+    </div>
+  }
+</div>

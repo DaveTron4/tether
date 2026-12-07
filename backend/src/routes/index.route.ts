@@ -19,6 +19,7 @@ import settingsRoutes from './settings.route.js';
 import endOfDayRoutes from './endOfDay.route.js';
 import reminderRoutes from './reminder.route.js';
 import publicRoutes from './public.route.js';
+import dashboardController from '../controllers/dashboard.controller.js';
 
 const router = Router();
 
@@ -54,6 +55,9 @@ router.use('/sales', verifyToken as any, requireActiveSubscription as any, saleR
 
 // End of day (every plan: closing the register is part of checkout)
 router.use('/end-of-day', verifyToken as any, requireActiveSubscription as any, endOfDayRoutes);
+
+// Home dashboard (every plan)
+router.get('/dashboard', verifyToken as any, requireActiveSubscription as any, dashboardController.get as any);
 
 // Customer reminders (every plan)
 router.use('/reminders', verifyToken as any, requireActiveSubscription as any, reminderRoutes);

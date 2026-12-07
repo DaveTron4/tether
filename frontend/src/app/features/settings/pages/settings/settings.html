@@ -1,0 +1,142 @@
+<div class="page max-w-4xl">
+  <header>
+    <h1 class="page-title">Settings</h1>
+    <p class="page-subtitle">How Tether looks at your store, and your store's details.</p>
+  </header>
+
+  @if (error()) { <div class="alert-error" role="alert">{{ error() }}</div> }
+  @if (notice()) { <div class="alert-success" role="status">{{ notice() }}</div> }
+
+  <!-- ======== Light or dark (this device) ======== -->
+  <section class="panel" aria-labelledby="mode-title">
+    <h2 id="mode-title" class="panel-title mb-1">Light or dark</h2>
+    <p class="mb-4 text-sm text-muted">Only changes this computer or phone. Each person can pick their own.</p>
+    <div class="grid gap-3 sm:grid-cols-3" role="radiogroup" aria-labelledby="mode-title">
+      @for (m of [
+        { value: 'light', label: 'Light', icon: 'sun' },
+        { value: 'dark', label: 'Dark', icon: 'moon' },
+        { value: 'system', label: 'Match this device', icon: 'monitor-smartphone' }
+      ]; track m.value) {
+        <button type="button" role="radio" [attr.aria-checked]="theme.mode() === m.value" (click)="theme.set($any(m.value))"
+                class="choice flex items-center gap-3 text-left" [class.choice-selected]="theme.mode() === m.value">
+          <lucide-icon [name]="m.icon" [size]="22" />
+          <span class="flex-1 font-semibold">{{ m.label }}</span>
+          @if (theme.mode() === m.value) { <lucide-icon name="check" [size]="20" class="text-primary-ink" /> }
+        </button>
+      }
+    </div>
+  </section>
+
+  <!-- ======== Store colors ======== -->
+  <section class="panel" aria-labelledby="colors-title">
+    <h2 id="colors-title" class="panel-title mb-1">Store colors</h2>
+    <p class="mb-4 text-sm text-muted">Pick a set, or choose your own. You see the change right away; it's kept for everyone when you save.</p>
+
+    <div class="grid grid-cols-2 gap-3 sm:grid-cols-3" role="radiogroup" aria-label="Color sets">
+      @for (p of presets; track p.name) {
+        <button type="button" role="radio" [attr.aria-checked]="selectedPreset() === p.name" (click)="choosePreset(p)"
+                class="choice flex flex-col items-start gap-2 text-left" [class.choice-selected]="selectedPreset() === p.name">
+          <span class="flex w-full items-center gap-1.5" aria-hidden="true">
+            <span class="h-8 flex-[3] rounded-[8px]" [style.background]="p.primary"></span>
+            <span class="h-8 flex-1 rounded-[8px]" [style.background]="p.accent"></span>
+            <span class="h-8 flex-1 rounded-[8px]" [style.background]="p.alert"></span>
+          </span>
+          <span class="flex w-full items-center justify-between font-semibold">
+            {{ p.name }}
+            @if (selectedPreset() === p.name) { <lucide-icon name="check" [size]="18" class="text-primary-ink" /> }
+          </span>
+        </button>
+      }
+    </div>
+
+    <h3 class="mt-6 mb-2 font-bold text-ink">Your own colors</h3>
+    <div class="flex flex-col divide-y divide-line">
+      @for (row of colorRows; track row.key) {
+        <div class="flex flex-wrap items-center gap-3 py-3">
+          <input type="color" class="h-11 w-14 cursor-pointer rounded-[10px] border border-line-strong bg-surface p-1"
+                 [value]="palette()[row.key]" (input)="setColor(row.key, $any($event.target).value)" [attr.aria-label]="row.label" />
+          <div class="min-w-0 flex-1">
+            <div class="font-semibold text-ink">{{ row.label }}</div>
+            <div class="text-sm text-muted">{{ row.help }}</div>
+          </div>
+          <input type="text" class="w-28 font-mono uppercase" maxlength="7" [value]="palette()[row.key]"
+                 (change)="setColor(row.key, $any($event.target).value)" [attr.aria-label]="row.label + ' code'" />
+        </div>
+      }
+    </div>
+    @if (primaryAdjusted()) {
+      <p class="mt-2 text-sm text-muted">The main color is shown a little darker on buttons so their white text stays easy to read.</p>
+    }
+
+    <!-- What it looks like -->
+    <div class="mt-5 rounded-[14px] border border-line bg-canvas p-4" aria-label="Preview">
+      <div class="mb-3 text-sm font-semibold text-muted">Preview</div>
+      <div class="flex flex-wrap items-center gap-3">
+        <app-store-mark [name]="storeName()" [size]="44" />
+        <button type="button" class="btn-primary-action" tabindex="-1">New sale</button>
+        <span class="status-badge attention border-transparent px-3 py-1 text-sm">Waiting 4 days</span>
+        <span class="status-badge border-red-200 bg-red-50 px-3 py-1 text-sm text-red-700">2 days late</span>
+        <a class="font-semibold text-primary-ink underline" tabindex="-1">A link</a>
+      </div>
+    </div>
+
+    <div class="mt-5 flex flex-wrap justify-end gap-2">
+      @if (colorsChanged()) { <button type="button" class="btn-outline" (click)="undoColors()">Undo changes</button> }
+      <button type="button" class="btn-primary-action" (click)="saveColors()" [disabled]="!colorsChanged() || savingColors()">
+        {{ savingColors() ? 'Saving…' : 'Save colors' }}
+      </button>
+    </div>
+  </section>
+
+  <!-- ======== Store details ======== -->
+  <section class="panel" aria-labelledby="store-title">
+    <h2 id="store-title" class="panel-title mb-1">Store details</h2>
+    <p class="mb-4 text-sm text-muted">Printed on receipts and used in reminder emails.</p>
+    <form class="grid gap-4 sm:grid-cols-2" (submit)="$event.preventDefault(); saveStore()">
+      <label class="field sm:col-span-2">Store name
+        <input type="text" [value]="storeName()" (input)="storeName.set($any($event.target).value)" maxlength="255" required />
+      </label>
+      <label class="field">Phone
+        <input type="tel" [value]="contactPhone()" (input)="contactPhone.set($any($event.target).value)" autocomplete="tel" />
+      </label>
+      <label class="field">Email
+        <input type="email" [value]="contactEmail()" (input)="contactEmail.set($any($event.target).value)" autocomplete="email" />
+      </label>
+      <label class="field sm:col-span-2">Street address
+        <input type="text" [value]="address()" (input)="address.set($any($event.target).value)" autocomplete="address-line1" />
+      </label>
+      <label class="field">City
+        <input type="text" [value]="city()" (input)="city.set($any($event.target).value)" autocomplete="address-level2" />
+      </label>
+      <div class="grid grid-cols-2 gap-4">
+        <label class="field">State
+          <input type="text" [value]="state()" (input)="state.set($any($event.target).value)" autocomplete="address-level1" maxlength="50" />
+        </label>
+        <label class="field">ZIP
+          <input type="text" inputmode="numeric" [value]="zip()" (input)="zip.set($any($event.target).value)" autocomplete="postal-code" maxlength="20" />
+        </label>
+      </div>
+      <label class="field sm:col-span-2">Time zone
+        <select [value]="timezone()" (change)="timezone.set($any($event.target).value)">
+          @for (z of timeZones; track z.value) { <option [value]="z.value">{{ z.label }}</option> }
+        </select>
+        <span class="text-sm font-normal text-muted">Decides when "today" starts for sales, reports and due dates.</span>
+      </label>
+      <div class="flex justify-end sm:col-span-2">
+        <button type="submit" class="btn-primary-action" [disabled]="savingStore()">{{ savingStore() ? 'Saving…' : 'Save store details' }}</button>
+      </div>
+    </form>
+  </section>
+
+  <!-- ======== Elsewhere ======== -->
+  <section class="panel" aria-labelledby="more-title">
+    <h2 id="more-title" class="panel-title">More settings</h2>
+    <p class="mb-3 text-sm text-muted">These live with the work they change.</p>
+    <div class="grid gap-2 sm:grid-cols-2">
+      <a routerLink="/checkout" class="nav-link border border-line"><lucide-icon name="shopping-cart" [size]="20" />Sales tax and payment types: Checkout</a>
+      <a routerLink="/end-of-day" class="nav-link border border-line"><lucide-icon name="calculator" [size]="20" />Starting cash and closing: End of day</a>
+      <a routerLink="/bills" class="nav-link border border-line"><lucide-icon name="receipt" [size]="20" />Carriers and fees: Bill pay</a>
+      <a routerLink="/reminders" class="nav-link border border-line"><lucide-icon name="bell" [size]="20" />Email reminders: Reminders</a>
+    </div>
+  </section>
+</div>

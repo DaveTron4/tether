@@ -1,6 +1,7 @@
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subject, debounceTime } from 'rxjs';
+import { ActivatedRoute } from '@angular/router';
 import { AuthService } from '../../../../core/services/auth';
 import { ProductService } from '../../../../core/services/product';
 import { PRODUCT_CATEGORIES, Product } from '../../../../shared/models/product.interface';
@@ -18,6 +19,7 @@ export class InventoryDashboard {
   private productService = inject(ProductService);
   private authService = inject(AuthService);
   private destroyRef = inject(DestroyRef);
+  private route = inject(ActivatedRoute);
 
   money = money;
   categories = PRODUCT_CATEGORIES;
@@ -60,7 +62,11 @@ export class InventoryDashboard {
   stockSaving = signal(false);
 
   ngOnInit() {
-    this.load();
+    // ?q= from the top bar's search or a home screen link: open with that search (and again if it changes)
+    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
+      this.search.set(params.get('q') ?? '');
+      this.load();
+    });
     this.search$.pipe(debounceTime(300), takeUntilDestroyed(this.destroyRef)).subscribe(() => this.load());
   }
 

@@ -1,29 +1,37 @@
-import { Component, inject, computed } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { RouterLink } from '@angular/router';
+import { Component, EventEmitter, Output, computed, inject } from '@angular/core';
+import { RouterLink, RouterLinkActive } from '@angular/router';
+import {
+  LucideAngularModule, LUCIDE_ICONS, LucideIconProvider,
+  House, ShoppingCart, Calculator, Package, Users, Wrench, Receipt, Bell, UserCog, Settings, X,
+} from 'lucide-angular';
 
 import { AuthService } from '../../../core/services/auth';
 import { PlanService } from '../../../core/services/plan';
 import { StoreSettingsService } from '../../../core/services/store-settings';
+import { StoreMark } from '../store-mark/store-mark';
 
-import  { LucideAngularModule, Home, Users, Box, Wrench, UserPlus, Receipt, ShoppingCart, Package, Calculator, Bell, LUCIDE_ICONS, LucideIconProvider } from 'lucide-angular';
+type NavItem = { path: string; label: string; icon: string; show?: () => boolean };
+type NavGroup = { label: string | null; items: NavItem[] };
+
+// The main menu: always shows names next to icons, grouped by what people do.
+// On phones and tablets it opens as a drawer from the top bar's menu button.
 @Component({
   selector: 'app-sidebar',
-  imports: [ RouterLink, 
-    CommonModule, 
-    LucideAngularModule
-  ],
+  imports: [RouterLink, RouterLinkActive, LucideAngularModule, StoreMark],
   templateUrl: './sidebar.html',
-  styleUrl: './sidebar.css',
   providers: [
     {
       provide: LUCIDE_ICONS,
       multi: true,
-      useValue: new LucideIconProvider({ Home, Users, Box, Wrench, UserPlus, Receipt, ShoppingCart, Package, Calculator, Bell })
-    }
-  ]
+      useValue: new LucideIconProvider({ House, ShoppingCart, Calculator, Package, Users, Wrench, Receipt, Bell, UserCog, Settings, X }),
+    },
+  ],
 })
 export class Sidebar {
+  /** Phones/tablets: close the drawer after choosing a page */
+  @Output() navigate = new EventEmitter<void>();
+  @Output() close = new EventEmitter<void>();
+
   private authService = inject(AuthService);
   private planService = inject(PlanService);
   private settingsService = inject(StoreSettingsService);
@@ -33,49 +41,47 @@ export class Sidebar {
     this.settingsService.load().subscribe({ error: () => undefined });
   }
 
-  isAdminOrAbove = computed(() => {
-    const user = this.authService.currentUser();
-    return user?.role === 'admin' || user?.role === 'superadmin';
-  });
+  storeName = computed(() => this.settingsService.settings()?.store?.store_name ?? 'Your store');
+  tier = this.planService.tier;
 
-  canAccessRepairs = computed(() =>
-    this.planService.loaded() && this.planService.canAccess('repairs')
+  private isAdmin = computed(() => ['admin', 'superadmin'].includes(this.authService.currentUser()?.role ?? ''));
+  private modules = computed(() => this.settingsService.settings()?.enabled_modules);
+  private canRepairs = computed(
+    () => this.planService.loaded() && this.planService.canAccess('repairs') && (this.modules()?.repairs ?? true)
+  );
+  private canBills = computed(
+    () => this.planService.loaded() && this.planService.canAccess('subscriptions') && (this.modules()?.bill_payments ?? true)
   );
 
-  // Allowed by the plan, and not switched off in the store's settings
-  canAccessBills = computed(() =>
-    this.planService.loaded() && this.planService.canAccess('subscriptions') &&
-    (this.settingsService.settings()?.enabled_modules?.bill_payments ?? true)
-  );
+  groups: NavGroup[] = [
+    {
+      label: null,
+      items: [
+        { path: '/dashboard', label: 'Home', icon: 'house' },
+        { path: '/checkout', label: 'Checkout', icon: 'shopping-cart' },
+      ],
+    },
+    {
+      label: 'Customers',
+      items: [
+        { path: '/clients', label: 'Customers', icon: 'users' },
+        { path: '/repairs', label: 'Repairs', icon: 'wrench', show: () => this.canRepairs() },
+        { path: '/bills', label: 'Bill pay', icon: 'receipt', show: () => this.canBills() },
+        { path: '/reminders', label: 'Reminders', icon: 'bell' },
+      ],
+    },
+    {
+      label: 'Store',
+      items: [
+        { path: '/inventory', label: 'Inventory', icon: 'package' },
+        { path: '/end-of-day', label: 'End of day', icon: 'calculator' },
+        { path: '/employees', label: 'Employees', icon: 'user-cog', show: () => this.isAdmin() },
+        { path: '/settings', label: 'Settings', icon: 'settings', show: () => this.isAdmin() },
+      ],
+    },
+  ];
 
-  expanded = false;
-  private hoverTimer: any = null;
-
-  onMouseEnter() {
-      this.clearTimer();
-      this.hoverTimer = setTimeout(() => (this.expanded = true), 2000);
-  }
-
-  onMouseLeave() {
-      this.clearTimer();
-      this.expanded = false;
-  }
-
-  onFocus() {
-      // optional: treat keyboard focus like hover (start timer)
-      this.clearTimer();
-      this.hoverTimer = setTimeout(() => (this.expanded = true), 2000);
-  }
-
-  onBlur() {
-      this.clearTimer();
-      this.expanded = false;
-  }
-
-  private clearTimer() {
-      if (this.hoverTimer) {
-          clearTimeout(this.hoverTimer);
-          this.hoverTimer = null;
-      }
+  visible(item: NavItem) {
+    return item.show ? item.show() : true;
   }
 }

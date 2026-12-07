@@ -11,6 +11,6 @@ export const adminGuard: CanActivateFn = (route, state) => {
     return true;
   }
 
-  router.navigate(['/inventory']);
+  router.navigate(['/dashboard']);
   return false;
 };

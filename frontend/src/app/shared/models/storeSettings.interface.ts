@@ -37,6 +37,9 @@ export interface StoreSettings {
   reminder_send_until: number;       // hour (1-24)
   reminder_reply_to: string | null;  // where replies go; the store's contact email when empty
   reminder_templates: Partial<Record<ReminderKind, Partial<ReminderTemplate>>>;
+  brand_primary: string;              // the store's colors (#RRGGBB)
+  brand_accent: string;
+  brand_alert: string;
   updated_at: string;
   store: StoreProfile;
 }

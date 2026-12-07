@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { testProviders } from '../../../../../testing/providers';
 
 import { ClientTable } from './client-table';
 
@@ -8,7 +9,8 @@ describe('ClientTable', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [ClientTable]
+      imports: [ClientTable],
+      providers: testProviders,
     })
     .compileComponents();
 

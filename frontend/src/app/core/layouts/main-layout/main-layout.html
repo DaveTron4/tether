@@ -1,17 +1,23 @@
-<div class="tether-app-container flex flex-row min-h-screen">
+<div class="app-shell">
+  <!-- Desktop: the menu is always there -->
+  <div class="hidden shrink-0 border-r border-line lg:block">
+    <app-sidebar />
+  </div>
 
-    <div class="app-sidebar-overlay">
-        <app-sidebar></app-sidebar>
+  <!-- Phones and tablets: the menu slides in -->
+  @if (drawerOpen()) {
+    <div class="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
+      <div class="absolute inset-0 bg-black/40" (click)="drawerOpen.set(false)"></div>
+      <div class="absolute inset-y-0 left-0 shadow-xl">
+        <app-sidebar (navigate)="drawerOpen.set(false)" (close)="drawerOpen.set(false)" />
+      </div>
     </div>
+  }
 
-    <div class="main-content-wrapper flex flex-col min-h-screen w-full">
-        <app-header></app-header>
-
-        <main class="dynamic-screen-area">
-            <router-outlet></router-outlet> 
-        </main>
-
-        <app-footer></app-footer>
-
-    </div>
+  <div class="app-main">
+    <app-header (openMenu)="drawerOpen.set(true)" />
+    <main id="main" class="app-scroll" tabindex="-1">
+      <router-outlet />
+    </main>
+  </div>
 </div>
