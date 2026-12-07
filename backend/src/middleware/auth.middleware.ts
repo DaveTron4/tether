@@ -2,6 +2,7 @@
 import type { Request, Response, NextFunction } from 'express';
 import type { AuthRequest } from '../models/authRequest.interface.js';
 import jwt from 'jsonwebtoken';
+import crypto from 'node:crypto';
 
 // The Token Verifier
 export const verifyToken = (req: AuthRequest, res: Response, next: NextFunction) => {
@@ -38,9 +39,20 @@ export const isAdmin = (req: AuthRequest, res: Response, next: NextFunction) => 
 };
 
 // The Super Admin Check
+// Fails closed: if SUPER_ADMIN_SECRET is not configured, nobody gets in.
 export const isSuperAdmin = (req: AuthRequest, res: Response, next: NextFunction) => {
-  if (req.headers['x-super-admin-secret'] !== process.env.SUPER_ADMIN_SECRET) {
+  const expected = process.env.SUPER_ADMIN_SECRET;
+  const provided = req.headers['x-super-admin-secret'];
+
+  if (!expected || typeof provided !== 'string' || !safeEqual(provided, expected)) {
     return res.status(403).json({ error: 'Access denied. Super admins only.' });
   }
   next();
-}
+};
+
+// Constant-time comparison so the secret can't be guessed from response timing
+const safeEqual = (a: string, b: string) => {
+  const bufA = crypto.createHash('sha256').update(a).digest();
+  const bufB = crypto.createHash('sha256').update(b).digest();
+  return crypto.timingSafeEqual(bufA, bufB);
+};

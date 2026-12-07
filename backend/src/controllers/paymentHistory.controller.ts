@@ -1,6 +1,7 @@
 import type { Response } from 'express';
 import type { AuthRequest } from '../models/authRequest.interface.js';
 import { pool } from '../config/database.js';
+import { belongsToTenant } from '../utils/tenantRefs.js';
 
 // Controller functions for managing payment histories
 
@@ -76,6 +77,10 @@ const createPayment = async (req: AuthRequest, res: Response) => {
     try {
         if (!req.user) return res.status(401).json({ error: 'Unauthorized' });
         const { subscription_id, amount_paid, status } = req.body;
+
+        if (!(await belongsToTenant('subscriptions', subscription_id, req.user.tenant_id))) {
+            return res.status(404).json({ error: 'Subscription not found' });
+        }
         
         const result = await pool.query(
             `INSERT INTO payment_history (tenant_id, subscription_id, amount_paid, status)

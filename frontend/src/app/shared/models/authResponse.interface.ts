@@ -3,6 +3,7 @@ export interface AuthResponse {
   user: {
     id: number;
     tenantId: string;
+    storeId: string;
     username: string;
     fullName: string;
     email?: string;

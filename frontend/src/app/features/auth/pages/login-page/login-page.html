@@ -6,22 +6,32 @@
     <div class="card-content">
         <form class="login-form flex flex-col gap-4" [formGroup]="loginForm" (ngSubmit)="onSubmit()">
             <div class="input-group flex flex-col">
+                <label for="storeId">Store ID:</label>
+                <input id="storeId" placeholder="e.g. mainstreet" type="text" formControlName="storeId"
+                       autocapitalize="none" autocomplete="organization" spellcheck="false" />
+            </div>
+
+            <div class="input-group flex flex-col">
                 <label for="username">Username:</label>
-                <input id="username" placeholder="Enter your username" type="text" formControlName="username" />
+                <input id="username" placeholder="Enter your username" type="text" formControlName="username"
+                       autocapitalize="none" autocomplete="username" />
             </div>
         
             <div class="input-group flex flex-col">
                 <label for="password">Password:</label>
-                <input id="password" placeholder="Enter your password" type="password" formControlName="password" />
+                <input id="password" placeholder="Enter your password" type="password" formControlName="password"
+                       autocomplete="current-password" />
             </div>
+
+            @if (errorMessage()) {
+                <p class="text-red-600 text-sm" role="alert">{{ errorMessage() }}</p>
+            }
         
-            <button class = "btn-primary" type="submit">Login</button>
+            <button class="btn-primary" type="submit" [disabled]="submitting()">
+                {{ submitting() ? 'Logging in…' : 'Login' }}
+            </button>
         </form>         
     </div>
-
-    <!-- <div class="card-footer mt-4 text-center">
-        <p>Don't have an account? <a class="text-primary hover:underline hover:cursor-pointer" routerLink="/register">Register here</a></p>
-    </div> -->
 
     <div class="card-footer mt-4 text-center">
         <p>Don't have a store yet? <a class="text-primary hover:underline hover:cursor-pointer" routerLink="/pricing">View Plans</a></p>

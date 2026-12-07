@@ -1,13 +1,24 @@
 import Stripe from 'stripe';
-import dotenv from 'dotenv';
+import type { Request, Response, NextFunction } from 'express';
 
-dotenv.config();
+// Stripe is optional: a deployment without STRIPE_SECRET_KEY still runs.
+// Stores are then created with `npm run store:create`, and the Stripe routes answer 503.
+let client: Stripe | null = null;
 
-const STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY;
-if (!STRIPE_SECRET_KEY) {
-  throw new Error('STRIPE_SECRET_KEY environment variable is required');
-}
+export const isStripeConfigured = () => !!process.env.STRIPE_SECRET_KEY;
 
-export const stripe = new Stripe(STRIPE_SECRET_KEY, {
-  apiVersion: '2026-02-25.clover',
-});
+export const getStripe = (): Stripe => {
+  if (!client) {
+    const key = process.env.STRIPE_SECRET_KEY;
+    if (!key) throw new Error('STRIPE_SECRET_KEY is not configured');
+    client = new Stripe(key, { apiVersion: '2026-02-25.clover' });
+  }
+  return client;
+};
+
+export const requireStripe = (_req: Request, res: Response, next: NextFunction) => {
+  if (!isStripeConfigured()) {
+    return res.status(503).json({ error: 'Online signup and billing are not enabled on this server' });
+  }
+  next();
+};

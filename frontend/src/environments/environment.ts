@@ -1,6 +1,7 @@
 export const environment = {
-  production: false,
-  apiUrl: 'http://localhost:3000/api',
+  production: true,
+  // Production: the backend serves this app, so the API is on the same domain
+  apiUrl: '/api',
   stripePublicKey: 'pk_test_51T8u0h2FezLz3MJhEts9qLc1aWSwUlnASI6oFbyEvhLPiGjRMgaCZgCreV7f00skzKzc8hgidjmRGPJEyzBtzp8500R4QnjuhI',
   stripePrices: {
     starterMonthly: 'price_1T8v9R2FezLz3MJhGricPnUc',

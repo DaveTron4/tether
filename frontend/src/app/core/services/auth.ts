@@ -6,6 +6,8 @@ import { AuthResponse } from '../../shared/models/authResponse.interface';
 import { environment } from '../../../environments/environment';
 import { PlanService } from './plan';
 
+const STORE_ID_KEY = 'tether_store_id';
+
 @Injectable({
   providedIn: 'root'
 })
@@ -22,9 +24,10 @@ export class AuthService {
   // ==========================================================
   // LOGIN METHOD
   // ==========================================================
-  login(credentials: { email?: string; username?: string; password: string }) {
+  login(credentials: { storeId: string; username: string; password: string }) {
+    const storeId = credentials.storeId.trim().toLowerCase();
     const payload = {
-      email: credentials.email,
+      subdomain: storeId,
       username: credentials.username,
       password: credentials.password,
     };
@@ -34,6 +37,9 @@ export class AuthService {
         localStorage.setItem('tether_token', response.token);
         
         localStorage.setItem('tether_user', JSON.stringify(response.user));
+
+        // Remember the Store ID on this device so staff only type it once
+        this.saveStoreId(storeId);
 
         this.currentUser.set(response.user);
 
@@ -72,6 +78,25 @@ export class AuthService {
     return this.http.post<{ id: number; username: string; full_name: string; role: string; tenant_id: string }>(`${this.apiUrl}/register`, data);
   }
   // ==========================================================
+
+  // =========================================================
+  // Store ID remembered on this device (kept after logout)
+  // =========================================================
+  getSavedStoreId(): string {
+    try {
+      return localStorage.getItem(STORE_ID_KEY) ?? '';
+    } catch {
+      return '';
+    }
+  }
+
+  private saveStoreId(storeId: string) {
+    try {
+      localStorage.setItem(STORE_ID_KEY, storeId);
+    } catch {
+      // Storage unavailable (e.g. private mode): staff just type it again next time
+    }
+  }
 
   // =========================================================
   // HELPER: Get User from Local Storage

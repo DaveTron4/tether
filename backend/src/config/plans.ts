@@ -45,13 +45,25 @@ export const PLAN_FEATURES: Record<SubscriptionTier, PlanFeatures> = {
 // Maps both monthly and yearly Stripe Price IDs to their tier.
 // The billing interval doesn't affect which features you get — only the tier matters.
 
-export const PRICE_TO_TIER: Record<string, SubscriptionTier> = {
-  [process.env.STRIPE_PRICE_STARTER_MONTHLY || '']: 'starter',
-  [process.env.STRIPE_PRICE_STARTER_YEARLY || '']: 'starter',
-  [process.env.STRIPE_PRICE_PRO_MONTHLY || '']: 'pro',
-  [process.env.STRIPE_PRICE_PRO_YEARLY || '']: 'pro',
-  [process.env.STRIPE_PRICE_ENTERPRISE_MONTHLY || '']: 'enterprise',
-  [process.env.STRIPE_PRICE_ENTERPRISE_YEARLY || '']: 'enterprise',
+// Built on first use (not at import time) so dotenv has already loaded the variables.
+// Unset variables are skipped, so an empty price_id can never match.
+const buildPriceToTier = (): Record<string, SubscriptionTier> => {
+  const entries: Array<[string | undefined, SubscriptionTier]> = [
+    [process.env.STRIPE_PRICE_STARTER_MONTHLY, 'starter'],
+    [process.env.STRIPE_PRICE_STARTER_YEARLY, 'starter'],
+    [process.env.STRIPE_PRICE_PRO_MONTHLY, 'pro'],
+    [process.env.STRIPE_PRICE_PRO_YEARLY, 'pro'],
+    [process.env.STRIPE_PRICE_ENTERPRISE_MONTHLY, 'enterprise'],
+    [process.env.STRIPE_PRICE_ENTERPRISE_YEARLY, 'enterprise'],
+  ];
+  return Object.fromEntries(entries.filter((e): e is [string, SubscriptionTier] => !!e[0]));
+};
+
+let priceToTier: Record<string, SubscriptionTier> | null = null;
+const getPriceToTier = () => (priceToTier ??= buildPriceToTier());
+
+export const isKnownPriceId = (priceId: unknown): priceId is string => {
+  return typeof priceId === 'string' && Object.hasOwn(getPriceToTier(), priceId);
 };
 
 /**
@@ -59,5 +71,5 @@ export const PRICE_TO_TIER: Record<string, SubscriptionTier> = {
  * Falls back to 'starter' if the price ID is unrecognized.
  */
 export const getTierFromPriceId = (priceId: string): SubscriptionTier => {
-  return PRICE_TO_TIER[priceId] || 'starter';
+  return getPriceToTier()[priceId] || 'starter';
 };

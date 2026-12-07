@@ -6,7 +6,7 @@ import { requireFeature } from '../middleware/featureGate.middleware.js';
 // Route imports
 import authRoutes from './auth.route.js';
 import clientRoutes from './clients.route.js';
-import deviceRoutes from './device.route.js'; // 👈 1. Import device routes
+import deviceRoutes from './device.route.js';
 import paymentHistoryRoutes from './paymentHistory.route.js';
 import subscriptionRoutes from './subscription.route.js';
 import productRouter from './product.route.js';
@@ -15,6 +15,7 @@ import saleRoutes from './sale.route.js';
 import tenantRoutes from './tenants.route.js';
 import userRoutes from './user.route.js';
 import stripeRoutes from './stripe.route.js';
+import settingsRoutes from './settings.route.js';
 
 const router = Router();
 
@@ -31,7 +32,7 @@ router.use('/auth', authRoutes);
 router.use('/clients', verifyToken as any, requireActiveSubscription as any, clientRoutes);
 
 // Device routes
-router.use('/devices', verifyToken as any, requireActiveSubscription as any, deviceRoutes); // 👈 2. Register device routes
+router.use('/devices', verifyToken as any, requireActiveSubscription as any, deviceRoutes);
 
 // Payment History routes
 router.use('/payment-histories', verifyToken as any, requireActiveSubscription as any, paymentHistoryRoutes);
@@ -50,6 +51,9 @@ router.use('/sales', verifyToken as any, requireActiveSubscription as any, saleR
 
 // User routes
 router.use('/users', verifyToken as any, requireActiveSubscription as any, userRoutes);
+
+// Store settings routes
+router.use('/settings', verifyToken as any, requireActiveSubscription as any, settingsRoutes);
 
 // Health check route
 router.get('/health', (req, res) => {

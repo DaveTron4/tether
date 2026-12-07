@@ -1,6 +1,7 @@
 import type { Response } from 'express';
 import type { AuthRequest } from '../models/authRequest.interface.js';
 import { pool } from '../config/database.js';
+import { belongsToTenant } from '../utils/tenantRefs.js';
 
 // Controller functions for managing repairs
 
@@ -67,6 +68,18 @@ const createRepair = async (req: AuthRequest, res: Response) => {
             return res.status(400).json({ error: 'Missing required fields' });
         }
 
+        if (!(await belongsToTenant('clients', client_id, req.user.tenant_id))) {
+            return res.status(404).json({ error: 'Client not found' });
+        }
+        // The device must belong to this store and to this client
+        const deviceCheck = await pool.query(
+            'SELECT 1 FROM client_devices WHERE id = $1 AND client_id = $2 AND tenant_id = $3',
+            [device_id, client_id, req.user.tenant_id]
+        );
+        if (deviceCheck.rows.length === 0) {
+            return res.status(404).json({ error: 'Device not found for this client' });
+        }
+
         const result = await pool.query(
             `INSERT INTO repair_tickets 
             (tenant_id, client_id, device_id, issue_description, status, estimated_cost, parts_cost, labor_cost, charge_amount, amount_paid) 
@@ -87,6 +100,10 @@ const updateRepair = async (req: AuthRequest, res: Response) => {
         if (!req.user) return res.status(401).json({ error: 'Unauthorized' });
         const { id } = req.params;
         const { device_id, issue_description, status, estimated_cost, parts_cost, labor_cost, charge_amount, amount_paid } = req.body;
+
+        if (device_id !== undefined && device_id !== null && !(await belongsToTenant('client_devices', device_id, req.user.tenant_id))) {
+            return res.status(404).json({ error: 'Device not found' });
+        }
 
         const result = await pool.query(
             `UPDATE repair_tickets SET 

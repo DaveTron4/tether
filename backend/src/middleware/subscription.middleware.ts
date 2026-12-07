@@ -13,7 +13,7 @@ export const requireActiveSubscription = async (req: AuthRequest, res: Response,
 
   try {
     const result = await pool.query(
-      'SELECT subscription_status FROM tenants WHERE id = $1',
+      'SELECT subscription_status, billing_exempt FROM tenants WHERE id = $1',
       [req.user.tenant_id]
     );
 
@@ -21,7 +21,10 @@ export const requireActiveSubscription = async (req: AuthRequest, res: Response,
       return res.status(404).json({ error: 'Tenant not found' });
     }
 
-    const { subscription_status } = result.rows[0];
+    const { subscription_status, billing_exempt } = result.rows[0];
+
+    // Stores we don't bill (pilot / comped) always have access
+    if (billing_exempt) return next();
 
     if (subscription_status === 'active' || subscription_status === 'trialing') {
       return next();

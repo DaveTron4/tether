@@ -1,6 +1,7 @@
 import type { Response } from 'express';
 import type { AuthRequest } from '../models/authRequest.interface.js';
 import { pool } from '../config/database.js';
+import { belongsToTenant } from '../utils/tenantRefs.js';
 
 // Controller functions for managing subscriptions
 
@@ -47,7 +48,9 @@ const createSubscription = async (req: AuthRequest, res: Response) => {
             return res.status(400).json({ error: 'Missing required fields: client_id, service_type, carrier, plan_amount' });
         }
 
-        console.log('Creating subscription:', { tenant_id: req.user.tenant_id, client_id, service_type, carrier, plan_amount, payment_due_day });
+        if (!(await belongsToTenant('clients', client_id, req.user.tenant_id))) {
+            return res.status(404).json({ error: 'Client not found' });
+        }
 
         const result = await pool.query(
             `INSERT INTO subscriptions 

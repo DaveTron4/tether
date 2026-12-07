@@ -1,0 +1,105 @@
+# Tether MVP Plan
+
+Tether is a multi-tenant SaaS for independent cell phone stores. The first store using it is a
+family-owned phone and repair store that also takes carrier bill payments. Its experience is the base
+knowledge for the design, but **every store-specific behaviour is a store setting, not hard-coded**.
+
+## Goal
+
+Get the first store running on Tether day to day, then use its feedback to shape the product before
+selling it to other stores.
+
+## Design rules
+
+1. **Settings with sensible defaults.** Each store chooses how it works. New stores start with common
+   defaults; no store's way of working is baked into the code.
+2. **Two layers decide what a store sees.** The subscription **plan** decides what a store is allowed to use
+   (`backend/src/config/plans.ts`). The store's own **settings** decide what it actually shows
+   (`store_settings.enabled_modules`).
+3. **Keep the store's card terminal.** Tether records how a customer paid ("Card (Square)", "Cash"...).
+   Card payments run on the store's existing terminal. Built-in card processing (Stripe Terminal) is post-MVP.
+4. **Money is counted honestly.** Carrier bill money collected at the counter is not store revenue; the
+   commission is earned later. Reports keep store revenue, carrier money and expected commission apart.
+5. **Every ID from the browser is checked against the caller's store** (`utils/tenantRefs.ts`), and prices
+   always come from the database.
+
+## Store settings
+
+| Area | What each store can set | Default |
+|---|---|---|
+| Carriers | Its own carriers list | Common US carriers (AT&T, T-Mobile, Verizon, Metro, Cricket, Boost, Spectrum, Xfinity…) |
+| Bill-payment earnings | Per carrier: commission paid by the carrier (% or flat), and/or a fee charged to the customer | Commission, no customer fee |
+| Payment services | Where bill payments are made: carrier dealer site, or a named service covering several carriers | Carrier dealer site |
+| Payment methods | The list offered at checkout | Cash, Card |
+| Tax | Store tax rate; taxable yes/no per product or service (carrier bill payments are usually not taxed) | Store rate, taxable |
+| Receipts | Paper width (58 or 80mm), footer text, logo | 80mm |
+| Modules | Repairs, bill payments, IMEI phones, trade-ins on or off | Trade-ins off, rest on |
+
+## MVP steps
+
+### 1. Foundation ✅
+- Security fixes: superadmin check fails closed; checkout prices and employee come from the server; IDs
+  checked against the store; login requires a Store ID; CORS allow-list; security headers; login rate limit.
+- Stripe signup price check fixed; Stripe is optional (stores can be created with `npm run store:create`).
+- One schema, as migrations in `backend/migrations/` (`npm run db:migrate`).
+- `billing_exempt` stores: free, full access, never touched by Stripe.
+- Store ID login, remembered on each device.
+- Device passcodes encrypted (`DATA_ENCRYPTION_KEY`).
+- `store_settings` table and `GET/PUT /api/settings`.
+- The backend serves the built frontend (one service, one domain).
+
+### 2. Repair tickets end to end
+Intake (customer, device, problem, passcode, estimate, deposit) → status board → parts used come out of
+inventory → printed claim slip → pay and mark picked up. "Ready for pickup" notification (step 6).
+
+### 3. Carrier bill payments
+- Carriers per store, with commission settings (step 1 defaults).
+- Payment entry: customer, carrier, account phone/number, amount (varies monthly; the plan amount is only a
+  default), payment service used, **carrier confirmation number**, employee, time.
+- Account PINs encrypted like device passcodes.
+- Printed receipt.
+- Monthly commission report by carrier and payment service, so the store can check what the carrier paid.
+
+### 4. Checkout (POS)
+- Cart with barcode scanning (scanners type into the search box like a keyboard).
+- **Phones tracked by IMEI**: a `product_units` table, one row per phone (IMEI unique per store, condition,
+  carrier lock, cost, status). Scanning an IMEI sells that exact phone and adds it to the customer's devices.
+- Repair balances, tax per line, payment method from the store's list.
+- Receipts sized to the store's paper width; void/refund that puts stock back.
+
+### 5. End-of-day report
+Sales by payment method and cash expected in the drawer, split three ways:
+store revenue · carrier money collected (not the store's) · commission expected.
+
+### 6. Reminders and notifications (email first)
+- Bill due soon, bill overdue, repair ready for pickup.
+- Sent from the platform under the store's name; replies go to the store's email.
+- Customer consent (email / text opt-in) recorded on the customer.
+- A daily job plus a sent-reminders log so nobody gets the same message twice.
+
+### 7. Deploy and pilot
+- Render or Railway: one web service (backend serving the frontend) + managed Postgres with daily backups.
+  Test a restore once. A separate staging environment for trying changes.
+- Run alongside the store's paper system for 1–2 weeks before switching fully.
+- Spend a day at the counter watching staff use it.
+
+## Also needed before the pilot
+- **Inventory screen**: the backend exists, but the page is still a placeholder.
+- A handful of backend tests on money paths (checkout, repair payments, bill payments).
+- Error tracking (e.g. Sentry free tier).
+
+## After the MVP
+- **Trade-ins / buying used phones** (optional module): seller ID details and a holding period, both set per
+  store because state laws differ. Units enter inventory as used, "on hold" until the period ends.
+- **Text messages**: US 10DLC registration is per business, so each store gets its own Twilio sub-account.
+  A possible paid add-on.
+- Subdomains per store (they would fill in the Store ID automatically) and white-labeling.
+- PostgreSQL row-level security, multiple locations, reports and analytics, email campaigns.
+- Built-in card processing (Stripe Terminal + Connect) for stores without a terminal.
+- CSV import of customers and products.
+
+## Counter hardware (first store)
+- PC at the counter (a tablet is optional later, e.g. at the repair bench or for intake signatures).
+- USB barcode scanner: works as a keyboard, no setup.
+- Thermal receipt printer: to skip the print dialog, start Chrome with `--kiosk-printing` so receipts go
+  straight to the default printer. Cash drawers that plug into the printer can open on every print.
