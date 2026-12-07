@@ -33,8 +33,8 @@
                     </fieldset>
     
                     <fieldset class="border border-gray-200 rounded-lg px-4 pt-3 pb-4 w-full">
-                    <legend class="px-2 text-sm font-semibold text-gray-600 whitespace-nowrap">Subscriptions <span class="text-xs text-gray-500">(optional)</span></legend>
-                    <p class="text-xs text-gray-500 mb-3">To add a subscription, fill in Carrier and Plan Amount. Leave empty to skip.</p>
+                    <legend class="px-2 text-sm font-semibold text-gray-600 whitespace-nowrap">Carrier accounts <span class="text-xs text-gray-500">(optional)</span></legend>
+                    <p class="text-xs text-gray-500 mb-3">Bills you pay for this customer. Choose a carrier to add one; leave empty to skip.</p>
                     <div class="space-y-4 max-h-64 overflow-y-auto pr-1" formArrayName="subscriptions">
                         <div
                             *ngFor="let subscription of subscriptionControls; let i = index"
@@ -42,15 +42,15 @@
                             class="grid grid-cols-1 gap-3 sm:grid-cols-2"
                         >
                             <div>
-                                <label class="block text-sm font-medium mb-1">Service Type</label>
-                                <select formControlName="service_type" class="w-full">
-                                    <option value="Phone">Phone</option>
-                                    <option value="WiFi">WiFi</option>
+                                <label class="block text-sm font-medium mb-1">Carrier</label>
+                                <select formControlName="carrier_id" class="w-full">
+                                    <option [ngValue]="null">None</option>
+                                    <option *ngFor="let c of carriers" [ngValue]="c.id">{{ c.name }}</option>
                                 </select>
                             </div>
                             <div>
-                                <label class="block text-sm font-medium mb-1">Carrier</label>
-                                <input formControlName="carrier" type="text" placeholder="Carrier" class="w-full" />
+                                <label class="block text-sm font-medium mb-1">Phone / account number</label>
+                                <input formControlName="account_number" type="text" placeholder="Same as customer phone" class="w-full" />
                             </div>
                             <div>
                                 <label class="block text-sm font-medium mb-1">Plan Amount</label>
@@ -62,12 +62,12 @@
                             </div>
                             <div class="sm:col-span-2">
                                 <button type="button" class="text-sm text-red-600" (click)="removeSubscription(i)">
-                                    Remove subscription
+                                    Remove account
                                 </button>
                             </div>
                         </div>
                         <button type="button" class="text-sm text-primary" (click)="addSubscription()">
-                            + Add subscription
+                            + Add another account
                         </button>
                     </div>
                     </fieldset>

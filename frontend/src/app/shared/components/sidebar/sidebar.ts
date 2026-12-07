@@ -4,8 +4,9 @@ import { RouterLink } from '@angular/router';
 
 import { AuthService } from '../../../core/services/auth';
 import { PlanService } from '../../../core/services/plan';
+import { StoreSettingsService } from '../../../core/services/store-settings';
 
-import  { LucideAngularModule, Home, Users, Box, Wrench, UserPlus, LUCIDE_ICONS, LucideIconProvider } from 'lucide-angular';
+import  { LucideAngularModule, Home, Users, Box, Wrench, UserPlus, Receipt, LUCIDE_ICONS, LucideIconProvider } from 'lucide-angular';
 @Component({
   selector: 'app-sidebar',
   imports: [ RouterLink, 
@@ -18,13 +19,19 @@ import  { LucideAngularModule, Home, Users, Box, Wrench, UserPlus, LUCIDE_ICONS,
     {
       provide: LUCIDE_ICONS,
       multi: true,
-      useValue: new LucideIconProvider({ Home, Users, Box, Wrench, UserPlus })
+      useValue: new LucideIconProvider({ Home, Users, Box, Wrench, UserPlus, Receipt })
     }
   ]
 })
 export class Sidebar {
   private authService = inject(AuthService);
   private planService = inject(PlanService);
+  private settingsService = inject(StoreSettingsService);
+
+  constructor() {
+    // The store can switch modules off; settings are cached, so this is one request per login
+    this.settingsService.load().subscribe({ error: () => undefined });
+  }
 
   isAdminOrAbove = computed(() => {
     const user = this.authService.currentUser();
@@ -33,6 +40,12 @@ export class Sidebar {
 
   canAccessRepairs = computed(() =>
     this.planService.loaded() && this.planService.canAccess('repairs')
+  );
+
+  // Allowed by the plan, and not switched off in the store's settings
+  canAccessBills = computed(() =>
+    this.planService.loaded() && this.planService.canAccess('subscriptions') &&
+    (this.settingsService.settings()?.enabled_modules?.bill_payments ?? true)
   );
 
   expanded = false;

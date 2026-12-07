@@ -15,7 +15,7 @@ import { apiError, money } from '../../../../shared/utils/format';
   selector: 'app-repair-print',
   imports: [DatePipe],
   templateUrl: './repair-print.html',
-  styleUrl: './repair-print.css',
+  styleUrl: '../../../../shared/styles/receipt.css',
 })
 export class RepairPrint {
   private route = inject(ActivatedRoute);

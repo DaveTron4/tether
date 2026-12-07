@@ -17,6 +17,9 @@ export interface StoreSettings {
   payment_methods: string[];
   enabled_modules: Record<'repairs' | 'bill_payments' | 'serialized_inventory' | 'trade_ins', boolean>;
   repair_terms: string | null;
+  timezone: string;                  // e.g. America/New_York: "today", due dates and reports use it
+  bill_receipt_note: string | null;  // printed on bill payment receipts
+  bill_due_soon_days: number;        // how many days before the due date an account shows as "due soon"
   updated_at: string;
   store: StoreProfile;
 }

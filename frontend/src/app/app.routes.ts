@@ -7,8 +7,6 @@ import { SignupPage } from './features/auth/pages/signup-page/signup-page';
 import { SignupSuccess } from './features/auth/pages/signup-success/signup-success';
 import { SignupCancel } from './features/auth/pages/signup-cancel/signup-cancel';
 import { InventoryDashboard } from './features/inventory/pages/inventory-dashboard/inventory-dashboard';
-import { ClientDetail } from './features/crm/pages/client-detail/client-detail';
-import { ClientList } from './features/crm/pages/client-list/client-list';
 import { EmployeeList } from './features/employees/pages/employee-list/employee-list';
 // import { NotFoundPage } from './shared/pages/not-found/not-found';
 
@@ -29,6 +27,11 @@ export const routes: Routes = [
     {
         path: 'print/repairs/:id',
         loadComponent: () => import('./features/repairs/pages/repair-print/repair-print').then((m) => m.RepairPrint),
+        canActivate: [authGuard],
+    },
+    {
+        path: 'print/bill-payments/:id',
+        loadComponent: () => import('./features/bills/pages/bill-receipt-print/bill-receipt-print').then((m) => m.BillReceiptPrint),
         canActivate: [authGuard],
     },
 
@@ -63,8 +66,9 @@ export const routes: Routes = [
             // =====================
             // CRM routes
             // ====================
-            { path: 'clients', component: ClientList },
-            { path: 'clients/:id', component: ClientDetail },
+            // Loaded only when opened, like the other larger pages
+            { path: 'clients', loadComponent: () => import('./features/crm/pages/client-list/client-list').then((m) => m.ClientList) },
+            { path: 'clients/:id', loadComponent: () => import('./features/crm/pages/client-detail/client-detail').then((m) => m.ClientDetail) },
 
             // =====================
             // Admin routes (only visible to admins in the UI, but also protected by adminGuard)
@@ -84,6 +88,15 @@ export const routes: Routes = [
                 path: 'repairs/:id',
                 loadComponent: () => import('./features/repairs/pages/repair-detail/repair-detail').then((m) => m.RepairDetail),
                 canActivate: [featureGuard('repairs')],
+            },
+
+            // =====================
+            // Carrier bill payments
+            // ====================
+            {
+                path: 'bills',
+                loadComponent: () => import('./features/bills/pages/bills/bills').then((m) => m.Bills),
+                canActivate: [featureGuard('subscriptions')],
             },
 
             // =====================

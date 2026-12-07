@@ -35,6 +35,14 @@
                 </a>
             </li>
         }
+        @if (canAccessBills()) {
+            <li class="sidebar-item">
+                <a routerLink="/bills" class="sidebar-btn" title="Bill pay">
+                    <lucide-icon name="receipt" class="sidebar-icon" aria-hidden="true"></lucide-icon>
+                    <span class="sidebar-label" [class.visible]="expanded">Bill pay</span>
+                </a>
+            </li>
+        }
         <li class="sidebar-item">
             <a routerLink="/orders" class="sidebar-btn" title="Orders">
                 <lucide-icon name="box" class="sidebar-icon" aria-hidden="true"></lucide-icon>
