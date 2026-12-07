@@ -4,15 +4,10 @@ import { isAdmin } from '../middleware/auth.middleware.js';
 
 const router = Router();
 
-// Sale routes
-
-// Create a new sale (checkout)
+// Sales. All staff check out and look up receipts (to reprint); refunds are admin-only.
 router.post('/', saleController.createSale);
-
-// Get all sales (for reporting)
-router.get('/', isAdmin as any, saleController.getAllSales);
-
-// Get sale details by ID (the receipt view)
+router.get('/', saleController.getAllSales);
 router.get('/:id', saleController.getSaleById);
+router.post('/:id/refund', isAdmin as any, saleController.refund);
 
 export default router;

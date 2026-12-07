@@ -58,6 +58,10 @@ const validateSettings = (body: any): string | null => {
     const { receipt_paper_width_mm, receipt_footer, payment_methods, enabled_modules, repair_terms, store,
             timezone, bill_receipt_note, bill_due_soon_days } = body;
 
+    if (body.tax_rate !== undefined &&
+        (typeof body.tax_rate !== 'number' || !Number.isFinite(body.tax_rate) || body.tax_rate < 0 || body.tax_rate > 0.25)) {
+        return 'tax_rate must be a fraction from 0 to 0.25 (e.g. 0.08 for 8%)';
+    }
     if (timezone !== undefined && !isValidTimeZone(timezone)) return 'timezone must be a time zone like America/New_York';
     if (bill_receipt_note !== undefined && bill_receipt_note !== null &&
         (typeof bill_receipt_note !== 'string' || bill_receipt_note.length > 500)) {
@@ -160,6 +164,11 @@ const updateSettings = async (req: AuthRequest, res: Response) => {
                 `UPDATE tenants SET ${sets.join(', ')}, updated_at = NOW() WHERE id = $${values.length + 1}`,
                 [...values, req.user.tenant_id]
             );
+        }
+        // Sales tax lives on the store (tenants), rounded to 4 decimals like the column
+        if (req.body.tax_rate !== undefined) {
+            await db.query('UPDATE tenants SET tax_rate = $1, updated_at = NOW() WHERE id = $2',
+                [Math.round(req.body.tax_rate * 10000) / 10000, req.user.tenant_id]);
         }
         await db.query('COMMIT');
 

@@ -50,7 +50,7 @@ let r = await emp('POST', '/repairs', {
   promised_at: new Date(Date.now() + 86400000).toISOString(),
   deposit: { amount: 40, payment_method: 'Cash' },
 });
-check('intake creates ticket, customer, device, deposit', r.status === 201 && r.body.ticket.amount_paid === '40.00' && r.body.sale?.total_amount === 40, r);
+check('intake creates ticket, customer, device, deposit', r.status === 201 && r.body.ticket.amount_paid === '40.00' && Number(r.body.sale?.total_amount) === 40, r);
 const t = r.body.ticket;
 check('ticket numbers count per store (seed has #1, so this is #2)', t.ticket_number === 2, t.ticket_number);
 check('passcode readable on the ticket', t.device_passcode === '0000', t.device_passcode);

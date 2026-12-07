@@ -4,7 +4,7 @@ import { toCents, fromCents, formatMoney, parseAmountCents } from '../utils/mone
 import { encryptField, decryptField } from '../utils/crypto.js';
 import { optionalText, requiredText, optionalDate, amountOrThrow } from '../utils/validate.js';
 import { checkLimit } from '../middleware/featureGate.middleware.js';
-import { assertPaymentMethod, recordSale } from './sale.service.js';
+import { assertPaymentMethod, insertSale, recordSale } from './sale.service.js';
 
 // ==========================================
 // Repair tickets
@@ -360,7 +360,7 @@ export const takePayment = async (db: PoolClient, actor: Actor, ticketId: unknow
 // Recorded as a negative sale, so it comes out of the day's totals for that payment method.
 export const refundPayment = async (db: PoolClient, actor: Actor, ticketId: unknown, body: any) => {
   const ticket = await lockTicket(db, actor.tenantId, ticketId);
-  if (ticket.status === 'Picked Up') throw new HttpError(400, 'Refunds after pickup will be handled from the sale (coming with checkout)');
+  if (ticket.status === 'Picked Up') throw new HttpError(400, 'This repair was picked up: refund it from its sale receipt (Checkout → Sales)');
 
   const cents = amountOrThrow(body.amount, 'Refund amount');
   if (cents === 0) throw new HttpError(400, 'Refund amount must be greater than 0');
@@ -374,16 +374,23 @@ export const refundPayment = async (db: PoolClient, actor: Actor, ticketId: unkn
     actor.tenantId,
   ]);
 
-  const saleRes = await db.query(
-    `INSERT INTO sales (tenant_id, user_id, client_id, total_amount, payment_method)
-     VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-    [actor.tenantId, actor.userId, ticket.client_id, -fromCents(cents), paymentMethod]
-  );
-  await db.query(
-    `INSERT INTO sale_items (tenant_id, sale_id, repair_ticket_id, quantity, price_at_sale)
-     VALUES ($1, $2, $3, 1, $4)`,
-    [actor.tenantId, saleRes.rows[0].id, ticket.id, -fromCents(cents)]
-  );
+  await insertSale(db, {
+    tenantId: actor.tenantId,
+    userId: actor.userId,
+    clientId: ticket.client_id,
+    paymentMethod,
+    note: optionalText(body.reason, 'Reason', 300),
+    lines: [{
+      product_id: null,
+      product_unit_id: null,
+      repair_ticket_id: ticket.id,
+      description: `Refund: repair ticket #${ticket.ticket_number}`,
+      quantity: 1,
+      unit_price_cents: -cents,
+      list_price_cents: null,
+      tax_cents: 0,
+    }],
+  });
   await logEvent(db, actor, ticket.id, 'refund', {
     note: `Refunded ${formatMoney(cents)} (${paymentMethod})${body.reason ? `: ${optionalText(body.reason, 'Reason', 300)}` : ''}`,
   });
