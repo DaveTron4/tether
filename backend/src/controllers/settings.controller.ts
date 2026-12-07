@@ -12,7 +12,7 @@ import { isValidTimeZone } from '../utils/billCycle.js';
 export const MODULE_KEYS = ['repairs', 'bill_payments', 'serialized_inventory', 'trade_ins'] as const;
 
 const SETTINGS_COLUMNS = 'receipt_paper_width_mm, receipt_footer, payment_methods, enabled_modules, repair_terms, ' +
-    'timezone, bill_receipt_note, bill_due_soon_days, drawer_starting_cash, updated_at';
+    'timezone, bill_receipt_note, bill_due_soon_days, drawer_starting_cash, drawer_start_mode, day_close_by, blind_close, updated_at';
 
 // The store's own details (tenants table), with their maximum lengths
 const STORE_PROFILE_FIELDS = {
@@ -67,6 +67,13 @@ const validateSettings = (body: any): string | null => {
          body.drawer_starting_cash < 0 || body.drawer_starting_cash > 100000)) {
         return 'drawer_starting_cash must be an amount of 0 or more';
     }
+    if (body.drawer_start_mode !== undefined && !['fixed', 'carry_over'].includes(body.drawer_start_mode)) {
+        return "drawer_start_mode must be 'fixed' or 'carry_over'";
+    }
+    if (body.day_close_by !== undefined && !['anyone', 'admins'].includes(body.day_close_by)) {
+        return "day_close_by must be 'anyone' or 'admins'";
+    }
+    if (body.blind_close !== undefined && typeof body.blind_close !== 'boolean') return 'blind_close must be true or false';
     if (timezone !== undefined && !isValidTimeZone(timezone)) return 'timezone must be a time zone like America/New_York';
     if (bill_receipt_note !== undefined && bill_receipt_note !== null &&
         (typeof bill_receipt_note !== 'string' || bill_receipt_note.length > 500)) {
@@ -142,6 +149,9 @@ const updateSettings = async (req: AuthRequest, res: Response) => {
                 bill_receipt_note = CASE WHEN $10::boolean THEN $11 ELSE bill_receipt_note END,
                 bill_due_soon_days = COALESCE($12, bill_due_soon_days),
                 drawer_starting_cash = COALESCE($13, drawer_starting_cash),
+                drawer_start_mode = COALESCE($14, drawer_start_mode),
+                day_close_by = COALESCE($15, day_close_by),
+                blind_close = COALESCE($16, blind_close),
                 updated_at = CURRENT_TIMESTAMP
              WHERE tenant_id = $8
              RETURNING ${SETTINGS_COLUMNS}`,
@@ -159,6 +169,9 @@ const updateSettings = async (req: AuthRequest, res: Response) => {
                 bill_receipt_note ?? null,
                 bill_due_soon_days ?? null,
                 req.body.drawer_starting_cash === undefined ? null : Math.round(req.body.drawer_starting_cash * 100) / 100,
+                req.body.drawer_start_mode ?? null,
+                req.body.day_close_by ?? null,
+                req.body.blind_close ?? null,
             ]
         );
 

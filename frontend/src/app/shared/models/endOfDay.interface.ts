@@ -6,10 +6,18 @@ export interface SalesKind {
   net: number;
 }
 
+/** How the store closes the day (store settings) */
+export interface DayClosePreferences {
+  start_mode: 'fixed' | 'carry_over';
+  close_by: 'anyone' | 'admins';
+  blind_close: boolean;
+}
+
 export interface DayClose {
   id: number;
   opening_cash: number;
   cash_out: number;
+  deposit: number;         // cash taken out after counting (bank/safe)
   expected_cash: number;
   counted_cash: number;
   over_short: number;      // counted - expected: positive is over, negative is short
@@ -25,6 +33,9 @@ export interface DayReport {
   day: string;
   timezone: string;
   is_today: boolean;
+  blind: false;
+  preferences: DayClosePreferences;
+  can_close: boolean;
   split: {
     store_money: number;          // sales after refunds, before tax, plus bill payment fees
     sales_tax: number;
@@ -60,11 +71,24 @@ export interface DayReport {
   close: DayClose | null;
 }
 
+/** What staff get when the store closes blind: just the count */
+export interface BlindDayReport {
+  day: string;
+  timezone: string;
+  is_today: boolean;
+  blind: true;
+  preferences: DayClosePreferences;
+  can_close: boolean;
+  drawer: { starting_cash: number };
+  close: Pick<DayClose, 'id' | 'opening_cash' | 'counted_cash' | 'deposit' | 'note' | 'closed_at' | 'closed_by_name'> | null;
+}
+
 export interface DayCloseInput {
   day: string;
   counted_cash: number;
   opening_cash?: number;
   cash_out?: number;
+  deposit?: number;
   note?: string | null;
 }
 
@@ -73,6 +97,7 @@ export interface DayCloseRow {
   business_day: string;
   opening_cash: number;
   cash_out: number;
+  deposit: number;
   expected_cash: number;
   counted_cash: number;
   over_short: number;

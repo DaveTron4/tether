@@ -118,7 +118,48 @@ check('a payment voided after closing is flagged', r.body.close.changed_since ==
 r = await emp('GET', '/end-of-day/history');
 check('only admins see the history', r.status === 403, r.body);
 r = await admin('GET', '/end-of-day/history');
-check('history lists the closed day', r.status === 200 && r.body.length >= 1 && r.body[0].over_short === -2.5 && 'store_money' in r.body[0], r.body);
+check('history lists the closed day', r.status === 200 && r.body.length >= 1 && r.body[0].over_short === -2.5 && 'store_money' in r.body[0] && 'deposit' in r.body[0], r.body);
+
+// --- Each store chooses how it closes
+r = await admin('POST', '/end-of-day/close', { day: '2020-01-01', counted_cash: 100, deposit: 150 });
+check('a deposit can\'t be more than the cash counted', r.status === 400, r.body);
+r = await admin('POST', '/end-of-day/close', { day: '2020-01-01', opening_cash: 100, counted_cash: 200, deposit: 120, note: 'Old day' });
+check('close a past day with a bank deposit', r.status === 200 && r.body.close.deposit === 120, r.body.close);
+
+r = await emp('PUT', '/settings', { blind_close: true });
+check('only admins change how the day closes', r.status === 403, r.body);
+r = await admin('PUT', '/settings', { drawer_start_mode: 'sometimes' });
+check('start mode must be fixed or carry_over', r.status === 400, r.body);
+r = await admin('PUT', '/settings', { drawer_start_mode: 'carry_over' });
+check('admin turns on carry over', r.status === 200 && r.body.drawer_start_mode === 'carry_over', r.body);
+r = await admin('GET', '/end-of-day?day=2020-01-02');
+check('carry over: the next day starts with what was left (counted - deposit)', r.body.drawer.starting_cash === 80 && r.body.preferences.start_mode === 'carry_over', r.body.drawer);
+r = await admin('GET', '/end-of-day?day=2020-01-01');
+check('… a closed day keeps its own starting cash', r.body.drawer.starting_cash === 100, r.body.drawer);
+await admin('PUT', '/settings', { drawer_start_mode: 'fixed' });
+r = await admin('GET', '/end-of-day?day=2020-01-02');
+check('fixed: every day starts with the set amount', r.body.drawer.starting_cash === 150, r.body.drawer);
+
+await admin('PUT', '/settings', { day_close_by: 'admins' });
+r = await emp('GET', '/end-of-day?day=2020-01-03');
+check('admins-only closing: staff are told they can\'t close', r.body.can_close === false, r.body.can_close);
+r = await emp('POST', '/end-of-day/close', { day: '2020-01-03', counted_cash: 150 });
+check('… and the server refuses it', r.status === 403, r.body);
+r = await admin('POST', '/end-of-day/close', { day: '2020-01-03', counted_cash: 150 });
+check('… admins close', r.status === 200 && r.body.close.over_short === 0, r.body.close);
+await admin('PUT', '/settings', { day_close_by: 'anyone' });
+
+await admin('PUT', '/settings', { blind_close: true });
+r = await emp('GET', '/end-of-day');
+check('blind close: staff get no totals or expected cash', r.body.blind === true && !r.body.split && !r.body.by_method &&
+  r.body.drawer.expected === undefined && r.body.close && r.body.close.over_short === undefined && r.body.close.expected_cash === undefined, r.body);
+r = await admin('GET', '/end-of-day');
+check('… admins still see everything', r.body.blind === false && r.body.split && r.body.close.over_short !== undefined, r.body.close);
+r = await emp('POST', '/end-of-day/close', { day: '2020-01-04', counted_cash: 151 });
+check('… staff close blind', r.status === 200 && r.body.blind === true && r.body.close.counted_cash === 151 && r.body.close.over_short === undefined, r.body);
+r = await admin('GET', '/end-of-day?day=2020-01-04');
+check('… and the admin sees how it came out', r.body.close.over_short === 1, r.body.close);
+await admin('PUT', '/settings', { blind_close: false });
 
 // --- Stores are separate
 r = await qf('GET', '/end-of-day');

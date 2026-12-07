@@ -80,6 +80,10 @@
         <tr class="strong"><td>Counted</td><td class="right">{{ money(c.counted_cash) }}</td></tr>
         <tr class="strong"><td>{{ c.over_short === 0 ? 'Right on' : c.over_short > 0 ? 'Over' : 'Short' }}</td>
           <td class="right">{{ c.over_short === 0 ? '' : money(c.over_short > 0 ? c.over_short : -c.over_short) }}</td></tr>
+        @if (c.deposit) {
+          <tr><td>Deposited</td><td class="right">{{ money(c.deposit) }}</td></tr>
+          <tr><td>Left in the drawer</td><td class="right">{{ money(c.counted_cash - c.deposit) }}</td></tr>
+        }
       }
     </table>
     @if (r.close; as c) {

@@ -7,7 +7,7 @@ import { closeDay, getDayReport, listCloses } from '../services/endOfDay.service
 // GET /api/end-of-day?day=YYYY-MM-DD  (default: today in the store's time zone)
 const getDay = inTransaction((db, actor, req) => getDayReport(db, actor, req.query['day']));
 
-// POST /api/end-of-day/close  { day?, counted_cash, opening_cash?, cash_out?, note? }
+// POST /api/end-of-day/close  { day?, counted_cash, opening_cash?, cash_out?, deposit?, note? }
 const close = inTransaction((db, actor, req) => closeDay(db, actor, req.body?.day, req.body));
 
 // GET /api/end-of-day/history?from=&to=  (admins)

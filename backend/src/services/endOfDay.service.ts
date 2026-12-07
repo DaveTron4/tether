@@ -15,6 +15,8 @@ import { localDate } from '../utils/billCycle.js';
 //   * commission expected from the carriers for those payments (paid to the store later).
 // Then the cash drawer: starting cash + cash taken in (sales and bills) - cash paid out = what should be
 // there; the count at closing gives over/short. A closed day keeps a snapshot of its totals.
+// Each store chooses (store_settings): how a day starts (a fixed amount, or what was left at the last close),
+// who can close the day (anyone or admins), and blind closing (staff count without seeing the expected cash).
 // All amounts are worked out in cents and returned as numbers in dollars.
 
 export type Actor = { tenantId: string; userId: number; role?: string };
@@ -28,10 +30,40 @@ const onDay = (column: string) =>
     `${column} >= ($2::date)::timestamp AT TIME ZONE $3 AND ${column} < ($2::date + 1)::timestamp AT TIME ZONE $3`;
 
 const storeClock = async (db: PoolClient, tenantId: string) => {
-    const res = await db.query('SELECT timezone, drawer_starting_cash FROM store_settings WHERE tenant_id = $1', [tenantId]);
-    const timezone: string = res.rows[0]?.timezone ?? 'America/New_York';
-    return { timezone, today: localDate(timezone), startingCashCents: toCents(res.rows[0]?.drawer_starting_cash) };
+    const res = await db.query(
+        `SELECT timezone, drawer_starting_cash, drawer_start_mode, day_close_by, blind_close
+         FROM store_settings WHERE tenant_id = $1`,
+        [tenantId]
+    );
+    const row = res.rows[0] ?? {};
+    const timezone: string = row.timezone ?? 'America/New_York';
+    return {
+        timezone,
+        today: localDate(timezone),
+        startingCashCents: toCents(row.drawer_starting_cash),
+        startMode: (row.drawer_start_mode ?? 'fixed') as 'fixed' | 'carry_over',
+        closeBy: (row.day_close_by ?? 'anyone') as 'anyone' | 'admins',
+        blind: row.blind_close === true,
+    };
 };
+type Clock = Awaited<ReturnType<typeof storeClock>>;
+
+/** Cash in the drawer when a day that isn't closed yet started */
+const startingCashFor = async (db: PoolClient, tenantId: string, day: string, clock: Clock) => {
+    if (clock.startMode === 'carry_over') {
+        // What was left after the last close before this day: counted minus the deposit taken out
+        const prev = await db.query(
+            `SELECT counted_cash, deposit FROM day_closes WHERE tenant_id = $1 AND business_day < $2
+             ORDER BY business_day DESC LIMIT 1`,
+            [tenantId, day]
+        );
+        if (prev.rows[0]) return toCents(prev.rows[0].counted_cash) - toCents(prev.rows[0].deposit);
+    }
+    return clock.startingCashCents;
+};
+
+const canClose = (actor: Actor, clock: Clock, alreadyClosed: boolean) =>
+    isAdmin(actor) || (!alreadyClosed && clock.closeBy === 'anyone');
 
 const pickDay = (value: unknown, today: string): string => {
     const day = optionalDay(value, 'day') ?? today;
@@ -205,7 +237,7 @@ const forRole = <T extends Partial<Report>>(report: T, actor: Actor): T => {
 };
 
 const CLOSE_SELECT = `
-    SELECT dc.id, to_char(dc.business_day, 'YYYY-MM-DD') AS business_day, dc.opening_cash, dc.cash_out, dc.expected_cash,
+    SELECT dc.id, to_char(dc.business_day, 'YYYY-MM-DD') AS business_day, dc.opening_cash, dc.cash_out, dc.deposit, dc.expected_cash,
            dc.counted_cash, dc.over_short, dc.note, dc.closed_at, dc.updated_at, dc.totals,
            COALESCE(cu.full_name, cu.username) AS closed_by_name, COALESCE(uu.full_name, uu.username) AS updated_by_name
     FROM day_closes dc
@@ -226,16 +258,43 @@ const getClose = async (db: PoolClient, tenantId: string, day: string, lock = fa
 export const getDayReport = async (db: PoolClient, actor: Actor, dayInput: unknown) => {
     const clock = await storeClock(db, actor.tenantId);
     const day = pickDay(dayInput, clock.today);
-    const report = await buildReport(db, actor.tenantId, day, clock.timezone);
     const close = await getClose(db, actor.tenantId, day);
+    const openingCents = close ? toCents(close.opening_cash) : await startingCashFor(db, actor.tenantId, day, clock);
+    const preferences = { start_mode: clock.startMode, close_by: clock.closeBy, blind_close: clock.blind };
+    const can_close = canClose(actor, clock, !!close);
 
-    const openingCents = close ? toCents(close.opening_cash) : clock.startingCashCents;
+    // Blind close: staff only count the drawer. No totals, so the count isn't steered by them.
+    if (clock.blind && !isAdmin(actor)) {
+        return {
+            day,
+            timezone: clock.timezone,
+            is_today: day === clock.today,
+            blind: true,
+            preferences,
+            can_close,
+            drawer: { starting_cash: fromCents(openingCents) },
+            close: close && {
+                id: close.id,
+                opening_cash: Number(close.opening_cash),
+                counted_cash: Number(close.counted_cash),
+                deposit: Number(close.deposit),
+                note: close.note,
+                closed_at: close.closed_at,
+                closed_by_name: close.closed_by_name,
+            },
+        };
+    }
+
+    const report = await buildReport(db, actor.tenantId, day, clock.timezone);
     const cashOutCents = close ? toCents(close.cash_out) : 0;
     const expectedCents = openingCents + toCents(report.cash_in.total) - cashOutCents;
 
     return forRole({
         ...report,
         is_today: day === clock.today,
+        blind: false,
+        preferences,
+        can_close,
         drawer: {
             starting_cash: fromCents(openingCents),
             cash_in: report.cash_in.total,
@@ -246,6 +305,7 @@ export const getDayReport = async (db: PoolClient, actor: Actor, dayInput: unkno
             id: close.id,
             opening_cash: Number(close.opening_cash),
             cash_out: Number(close.cash_out),
+            deposit: Number(close.deposit),
             expected_cash: Number(close.expected_cash),
             counted_cash: Number(close.counted_cash),
             over_short: Number(close.over_short),
@@ -261,8 +321,8 @@ export const getDayReport = async (db: PoolClient, actor: Actor, dayInput: unkno
 };
 
 /**
- * Close the day: { counted_cash, opening_cash?, cash_out?, note? }.
- * Anyone on staff can close the day once; changing a closed day is for admins.
+ * Close the day: { counted_cash, opening_cash?, cash_out?, deposit?, note? }.
+ * Who can close is a store setting (anyone or admins); changing a closed day is for admins.
  */
 export const closeDay = async (db: PoolClient, actor: Actor, dayInput: unknown, body: any) => {
     const clock = await storeClock(db, actor.tenantId);
@@ -270,37 +330,42 @@ export const closeDay = async (db: PoolClient, actor: Actor, dayInput: unknown, 
 
     const existing = await getClose(db, actor.tenantId, day, true);
     if (existing && !isAdmin(actor)) throw new HttpError(409, 'This day is already closed. An admin can change it.');
+    if (!canClose(actor, clock, !!existing)) throw new HttpError(403, 'Only an admin can close the day at this store');
 
     if (body?.counted_cash === undefined || body?.counted_cash === null || body?.counted_cash === '') {
         throw new HttpError(400, 'Count the cash in the drawer and enter the total');
     }
     const countedCents = amountOrThrow(body.counted_cash, 'Counted cash');
     const openingCents = body?.opening_cash === undefined || body?.opening_cash === null || body?.opening_cash === ''
-        ? (existing ? toCents(existing.opening_cash) : clock.startingCashCents)
+        ? (existing ? toCents(existing.opening_cash) : await startingCashFor(db, actor.tenantId, day, clock))
         : amountOrThrow(body.opening_cash, 'Starting cash');
     const cashOutCents = body?.cash_out === undefined || body?.cash_out === null || body?.cash_out === ''
         ? 0
         : amountOrThrow(body.cash_out, 'Cash paid out');
+    const depositCents = body?.deposit === undefined || body?.deposit === null || body?.deposit === ''
+        ? 0
+        : amountOrThrow(body.deposit, 'Deposit');
+    if (depositCents > countedCents) throw new HttpError(400, 'The deposit can\'t be more than the cash counted');
     const note = optionalText(body?.note, 'Note', 1000);
     if (cashOutCents > 0 && !note) throw new HttpError(400, 'Say what the cash paid out was for');
 
     const report = await buildReport(db, actor.tenantId, day, clock.timezone);
     const expectedCents = openingCents + toCents(report.cash_in.total) - cashOutCents;
     const values = [fromCents(openingCents), fromCents(cashOutCents), fromCents(expectedCents), fromCents(countedCents),
-        fromCents(countedCents - expectedCents), note, JSON.stringify(report), actor.userId];
+        fromCents(countedCents - expectedCents), note, JSON.stringify(report), actor.userId, fromCents(depositCents)];
 
     if (existing) {
         await db.query(
             `UPDATE day_closes SET opening_cash = $1, cash_out = $2, expected_cash = $3, counted_cash = $4, over_short = $5,
-                    note = $6, totals = $7, updated_by = $8, updated_at = NOW()
-             WHERE id = $9 AND tenant_id = $10`,
+                    note = $6, totals = $7, updated_by = $8, deposit = $9, updated_at = NOW()
+             WHERE id = $10 AND tenant_id = $11`,
             [...values, existing.id, actor.tenantId]
         );
     } else {
         await db.query(
             `INSERT INTO day_closes (opening_cash, cash_out, expected_cash, counted_cash, over_short, note, totals, closed_by,
-                                     tenant_id, business_day)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+                                     deposit, tenant_id, business_day)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
             [...values, actor.tenantId, day]
         );
     }
@@ -321,6 +386,7 @@ export const listCloses = async (db: PoolClient, tenantId: string, filters: { fr
         ...row,
         opening_cash: Number(row.opening_cash),
         cash_out: Number(row.cash_out),
+        deposit: Number(row.deposit),
         expected_cash: Number(row.expected_cash),
         counted_cash: Number(row.counted_cash),
         over_short: Number(row.over_short),

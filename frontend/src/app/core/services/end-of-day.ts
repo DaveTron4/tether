@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { environment } from '../../../environments/environment';
-import { DayCloseInput, DayCloseRow, DayReport } from '../../shared/models/endOfDay.interface';
+import { BlindDayReport, DayCloseInput, DayCloseRow, DayReport } from '../../shared/models/endOfDay.interface';
 
 // End of day: the day's money and closing the cash drawer.
 @Injectable({ providedIn: 'root' })
@@ -12,11 +12,11 @@ export class EndOfDayService {
   /** A day ('YYYY-MM-DD' in the store's time zone); today when left out */
   getDay(day?: string) {
     const params = day ? new HttpParams().set('day', day) : undefined;
-    return this.http.get<DayReport>(this.apiUrl, { params });
+    return this.http.get<DayReport | BlindDayReport>(this.apiUrl, { params });
   }
 
   closeDay(input: DayCloseInput) {
-    return this.http.post<DayReport>(`${this.apiUrl}/close`, input);
+    return this.http.post<DayReport | BlindDayReport>(`${this.apiUrl}/close`, input);
   }
 
   /** Closed days (admins), the last 31 days by default */

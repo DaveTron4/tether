@@ -70,7 +70,8 @@ tether/
 │   │   ├── 004_bill_payments.sql
 │   │   ├── 005_checkout.sql
 │   │   ├── 006_store_tax_default.sql
-│   │   └── 007_end_of_day.sql
+│   │   ├── 007_end_of_day.sql
+│   │   └── 008_day_close_preferences.sql
 │   └── src/
 │       ├── index.ts
 │       ├── config/
@@ -425,11 +426,16 @@ one by IMEI/serial (`track_imei`, phones).
 ### End of day
 - `GET /api/end-of-day?day=YYYY-MM-DD` - The day (default today, store's time zone): store money / carrier
   money / commission / sales tax, money by payment method, sales and bill payment breakdowns, cash drawer
-  (expected), and the close if there is one. Commission and per-employee totals are only returned to admins.
-- `POST /api/end-of-day/close` - Close the day: `{ day?, counted_cash, opening_cash?, cash_out?, note? }`
-  (a note is required with cash paid out). Staff can close once; admins can change a closed day.
+  (expected), the close if there is one, the store's `preferences` and `can_close`. Commission and
+  per-employee totals are only returned to admins. With a blind count, staff get `blind: true` and only the
+  starting cash and their own count (no totals, expected cash or over/short).
+- `POST /api/end-of-day/close` - Close the day: `{ day?, counted_cash, opening_cash?, cash_out?, deposit?, note? }`
+  (a note is required with cash paid out; the deposit can't be more than the count). Staff can close once
+  (unless the store lets only admins close); admins can change a closed day.
 - `GET /api/end-of-day/history?from=&to=` - Closed days with over/short (admins, last 31 days by default)
-- `PUT /api/settings` takes `drawer_starting_cash` (the cash left in the drawer to start each day), admins only
+- `PUT /api/settings` (admins) takes `drawer_starting_cash` (the cash to start each day, or before the first
+  close when carrying over), `drawer_start_mode` (`fixed` | `carry_over`), `day_close_by` (`anyone` |
+  `admins`) and `blind_close` (true/false)
 
 ### Carrier accounts (a customer's phone line, internet...)
 - `GET /api/subscriptions?client_id=&q=&status=overdue,due_soon` - Accounts with their bill status and next due date

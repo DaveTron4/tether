@@ -5,18 +5,20 @@ import { AuthService } from '../../../../core/services/auth';
 import { EndOfDayService } from '../../../../core/services/end-of-day';
 import { StoreSettingsService } from '../../../../core/services/store-settings';
 import { PrintService } from '../../../../core/services/print';
-import { DayCloseRow, DayReport } from '../../../../shared/models/endOfDay.interface';
+import { BlindDayReport, DayCloseRow, DayReport } from '../../../../shared/models/endOfDay.interface';
 import { apiError, money, shortDate, todayIn } from '../../../../shared/utils/format';
 
-type View = 'day' | 'history';
+type View = 'day' | 'history' | 'setup';
 
 // US bills and coins, for counting the drawer
 const DENOMINATIONS = [100, 50, 20, 10, 5, 2, 1, 0.25, 0.1, 0.05, 0.01];
 const toCents = (v: number | string | null | undefined) => Math.round(Number(v ?? 0) * 100);
 
 // End of day: the day's money split three ways (the store's, the carriers', commission), money by payment
-// method, and closing the cash drawer (count, over/short). Anyone can close the day; admins can change a
-// closed day, see commission and per-person totals, and the history.
+// method, and closing the cash drawer (count, over/short). Each store sets (Setup tab, admins): how a day
+// starts (fixed amount or carry over), who can close (anyone or admins) and blind closing (staff count
+// without seeing the expected cash). Admins can change a closed day and see commission, per-person totals
+// and the history.
 @Component({
   selector: 'app-end-of-day',
   imports: [DatePipe, RouterLink],
@@ -39,7 +41,17 @@ export class EndOfDay {
 
   today = signal('');
   day = signal('');
-  report = signal<DayReport | null>(null);
+  report = signal<DayReport | BlindDayReport | null>(null);
+  /** The full report (admins, or staff when not closing blind) */
+  full = computed(() => {
+    const r = this.report();
+    return r && !r.blind ? r : null;
+  });
+  /** Staff at a store that closes blind: only the count */
+  blindReport = computed(() => {
+    const r = this.report();
+    return r && r.blind ? r : null;
+  });
   loading = signal(false);
 
   // Drawer form (amounts in dollars as typed)
@@ -48,6 +60,7 @@ export class EndOfDay {
   cashOut = signal<number | null>(null);
   note = signal('');
   counted = signal<number | null>(null);
+  deposit = signal<number | null>(null);
   counting = signal(false);
   counts = signal<Partial<Record<string, number>>>({});
   saving = signal(false);
@@ -55,26 +68,40 @@ export class EndOfDay {
   usd = computed(() => (this.settingsService.settings()?.store?.currency ?? 'USD').toUpperCase() === 'USD');
 
   expectedCents = computed(() => {
-    const r = this.report();
+    const r = this.full();
     if (!r) return 0;
     return toCents(this.startingCash()) + toCents(r.cash_in.total) - toCents(this.cashOut());
   });
+  /** What stays in the drawer after the deposit (the next day's start when carrying over) */
+  leftCents = computed(() => (this.counted() === null ? null : toCents(this.counted()) - toCents(this.deposit())));
   countTotalCents = computed(() =>
     Object.entries(this.counts()).reduce((s: number, [d, n]) => s + Math.round(Number(d) * 100) * (n || 0), 0)
   );
   overShortCents = computed(() => (this.counted() === null ? null : toCents(this.counted()) - this.expectedCents()));
-  showForm = computed(() => !!this.report() && (!this.report()!.close || this.editing()));
+  showForm = computed(() => {
+    const r = this.report();
+    return !!r && ((!r.close && r.can_close) || this.editing());
+  });
 
   // History (admins)
   history = signal<DayCloseRow[]>([]);
   historyLoading = signal(false);
   startingDefault = signal<number | null>(null);
 
+  // Setup (admins)
+  startMode = signal<'fixed' | 'carry_over'>('fixed');
+  closeBy = signal<'anyone' | 'admins'>('anyone');
+  blindClose = signal(false);
+  savingSetup = signal(false);
+
   ngOnInit() {
     this.settingsService.load().subscribe({
       next: (s) => {
         this.today.set(todayIn(s.timezone));
         this.startingDefault.set(Number(s.drawer_starting_cash ?? 0));
+        this.startMode.set(s.drawer_start_mode ?? 'fixed');
+        this.closeBy.set(s.day_close_by ?? 'anyone');
+        this.blindClose.set(!!s.blind_close);
         this.load(this.today());
       },
       error: () => {
@@ -87,6 +114,8 @@ export class EndOfDay {
   showView(view: View) {
     this.view.set(view);
     if (view === 'history') this.loadHistory();
+    // Settings or the close may have changed (here or at another register)
+    if (view === 'day' && this.day()) this.load(this.day());
   }
 
   load(day: string) {
@@ -106,10 +135,11 @@ export class EndOfDay {
     });
   }
 
-  setReport(r: DayReport) {
+  setReport(r: DayReport | BlindDayReport) {
     this.report.set(r);
     this.startingCash.set(r.drawer.starting_cash);
-    this.cashOut.set(r.close ? r.close.cash_out : null);
+    this.cashOut.set(r.close && 'cash_out' in r.close ? r.close.cash_out : null);
+    this.deposit.set(r.close ? r.close.deposit || null : null);
     this.note.set(r.close?.note ?? '');
     this.counted.set(r.close ? r.close.counted_cash : null);
     this.counts.set({});
@@ -152,6 +182,10 @@ export class EndOfDay {
       this.error.set('Count the cash in the drawer and enter the total.');
       return;
     }
+    if (this.leftCents() !== null && this.leftCents()! < 0) {
+      this.error.set('The deposit can\'t be more than the cash counted.');
+      return;
+    }
     if (toCents(this.cashOut()) > 0 && !this.note().trim()) {
       this.error.set('Say what the cash paid out was for.');
       return;
@@ -164,6 +198,7 @@ export class EndOfDay {
         counted_cash: Number(this.counted()),
         opening_cash: Number(this.startingCash() ?? 0),
         cash_out: Number(this.cashOut() ?? 0),
+        deposit: Number(this.deposit() ?? 0),
         note: this.note().trim() || null,
       })
       .subscribe({
@@ -172,11 +207,15 @@ export class EndOfDay {
           const wasClosed = !!r.close;
           this.setReport(updated);
           this.editing.set(false);
-          const os = updated.close!.over_short;
-          this.notice.set(
-            `${wasClosed ? 'Updated' : 'Closed'} ${this.dayLabel(updated.day)}. ` +
-              (os === 0 ? 'The drawer is right on.' : os > 0 ? `The drawer is ${money(os)} over.` : `The drawer is ${money(-os)} short.`)
-          );
+          const done = `${wasClosed ? 'Updated' : 'Closed'} ${this.dayLabel(updated.day)}.`;
+          if (updated.blind) {
+            this.notice.set(`${done} Counted ${money(updated.close?.counted_cash)}.`);
+          } else {
+            const os = updated.close!.over_short;
+            this.notice.set(
+              `${done} ` + (os === 0 ? 'The drawer is right on.' : os > 0 ? `The drawer is ${money(os)} over.` : `The drawer is ${money(-os)} short.`)
+            );
+          }
         },
         error: (err) => {
           this.saving.set(false);
@@ -225,15 +264,24 @@ export class EndOfDay {
     this.load(day);
   }
 
-  saveStartingDefault() {
-    const value = Number(this.startingDefault());
+  saveSetup() {
+    const value = Number(this.startingDefault() ?? 0);
     if (!Number.isFinite(value) || value < 0) {
-      this.error.set('Enter an amount of 0 or more.');
+      this.error.set('Enter a starting cash amount of 0 or more.');
       return;
     }
-    this.settingsService.update({ drawer_starting_cash: value }).subscribe({
-      next: () => this.notice.set(`Each day now starts with ${money(value)} in the drawer.`),
-      error: (err) => this.error.set(apiError(err, 'Could not save the starting cash.')),
-    });
+    this.savingSetup.set(true);
+    this.settingsService
+      .update({ drawer_starting_cash: value, drawer_start_mode: this.startMode(), day_close_by: this.closeBy(), blind_close: this.blindClose() })
+      .subscribe({
+        next: () => {
+          this.savingSetup.set(false);
+          this.notice.set('Saved how your store closes the day.');
+        },
+        error: (err) => {
+          this.savingSetup.set(false);
+          this.error.set(apiError(err, 'Could not save.'));
+        },
+      });
   }
 }

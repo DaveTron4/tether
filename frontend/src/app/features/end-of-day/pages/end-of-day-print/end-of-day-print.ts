@@ -41,6 +41,11 @@ export class EndOfDayPrint {
     const day = this.route.snapshot.paramMap.get('day') ?? undefined;
     forkJoin({ report: this.eod.getDay(day), settings: this.settingsService.load() }).subscribe({
       next: ({ report, settings }) => {
+        // Staff at a store that closes blind don't get the day's totals
+        if (report.blind) {
+          this.error.set('The end-of-day report is for admins at this store.');
+          return;
+        }
         this.report.set(report);
         this.settings.set(settings);
         this.applyPageSize(settings.receipt_paper_width_mm);

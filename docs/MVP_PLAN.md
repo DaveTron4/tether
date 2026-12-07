@@ -161,13 +161,21 @@ Done:
   and a snapshot of the day's totals. Anyone on staff can close the day once; only admins can change it
   after (who changed it is kept). If something on a closed day changes later (e.g. a bill payment is voided),
   the page says so.
+- Each store chooses how it closes (End of day → Setup, admins; migration `008_day_close_preferences.sql`):
+  - How each day starts: the same amount every day (`fixed`, the float) or whatever was left at the last
+    close (`carry_over`: counted minus the deposit).
+  - Who can close: anyone on staff, or admins only.
+  - Blind count: staff count the drawer without seeing the expected amount or the day's totals; admins see
+    how it came out (over/short).
+  - A deposit (bank or safe) at closing, so the page shows what's left in the drawer.
+  The defaults (fixed amount, anyone closes, no blind count) keep the simplest setup.
 - History (admins): the last 31 closed days with store money, carrier money, expected vs counted and
   over/short, plus the starting cash setting.
 - Printable end-of-day report on the receipt printer, with a signature line.
 - API checks: `test/api/endOfDay.api.mjs`, part of `npm run test:api`.
 
-Not yet: logging paid outs during the day (one total with a note at closing for now), a "blind" close where
-staff count before seeing the expected amount, and month/date-range reports (the Pro "reports" module).
+Not yet: logging paid outs during the day (one total with a note at closing for now), more than one drawer
+or shift per day, and month/date-range reports (the Pro "reports" module).
 
 ### 6. Reminders and notifications (email first)
 - Bill due soon, bill overdue, repair ready for pickup.
