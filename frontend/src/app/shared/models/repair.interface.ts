@@ -87,6 +87,7 @@ export interface RepairTicketDetail extends RepairTicket {
   internal_notes: string | null;
   updated_at: string;
   client_email: string | null;
+  client_email_opt_in: boolean;
   device_type: string | null;
   manufacturer: string | null;
   model: string | null;
@@ -106,7 +107,7 @@ export interface PaymentInput {
 /** Intake: pick an existing customer/device, or enter new ones */
 export interface RepairIntakeInput {
   client_id?: number;
-  client?: { full_name: string; phone_number?: string; email?: string };
+  client?: { full_name: string; phone_number?: string; email?: string; email_opt_in?: boolean };
   device_id?: number;
   device?: {
     device_type?: string;

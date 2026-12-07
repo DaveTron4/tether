@@ -2,6 +2,7 @@ import type { Response } from 'express';
 import type { AuthRequest } from '../models/authRequest.interface.js';
 import { pool } from '../config/database.js';
 import { isValidTimeZone } from '../utils/billCycle.js';
+import { validateTemplates } from '../utils/reminderTemplates.js';
 
 // ==========================================
 // Store settings
@@ -12,7 +13,25 @@ import { isValidTimeZone } from '../utils/billCycle.js';
 export const MODULE_KEYS = ['repairs', 'bill_payments', 'serialized_inventory', 'trade_ins'] as const;
 
 const SETTINGS_COLUMNS = 'receipt_paper_width_mm, receipt_footer, payment_methods, enabled_modules, repair_terms, ' +
-    'timezone, bill_receipt_note, bill_due_soon_days, drawer_starting_cash, drawer_start_mode, day_close_by, blind_close, updated_at';
+    'timezone, bill_receipt_note, bill_due_soon_days, drawer_starting_cash, drawer_start_mode, day_close_by, blind_close, ' +
+    'reminders_enabled, reminder_bill_due, reminder_bill_due_days, reminder_bill_overdue, reminder_bill_overdue_days, ' +
+    'reminder_repair_ready, reminder_send_from, reminder_send_until, reminder_reply_to, reminder_templates, updated_at';
+
+// Customer reminder settings: column → how to check the value. Only the ones sent are changed.
+const REMINDER_FIELDS: Record<string, (v: unknown) => string | null> = {
+    reminders_enabled: (v) => (typeof v === 'boolean' ? null : 'must be true or false'),
+    reminder_bill_due: (v) => (typeof v === 'boolean' ? null : 'must be true or false'),
+    reminder_bill_overdue: (v) => (typeof v === 'boolean' ? null : 'must be true or false'),
+    reminder_repair_ready: (v) => (typeof v === 'boolean' ? null : 'must be true or false'),
+    reminder_bill_due_days: (v) => (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 14 ? null : 'must be a whole number from 0 to 14'),
+    reminder_bill_overdue_days: (v) => (Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 30 ? null : 'must be a whole number from 1 to 30'),
+    reminder_send_from: (v) => (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 23 ? null : 'must be an hour from 0 to 23'),
+    reminder_send_until: (v) => (Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 24 ? null : 'must be an hour from 1 to 24'),
+    reminder_reply_to: (v) =>
+        v === null || v === '' || (typeof v === 'string' && v.length <= 100 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim()))
+            ? null : 'must be an email address',
+    reminder_templates: (v) => validateTemplates(v),
+};
 
 // The store's own details (tenants table), with their maximum lengths
 const STORE_PROFILE_FIELDS = {
@@ -74,6 +93,13 @@ const validateSettings = (body: any): string | null => {
         return "day_close_by must be 'anyone' or 'admins'";
     }
     if (body.blind_close !== undefined && typeof body.blind_close !== 'boolean') return 'blind_close must be true or false';
+    for (const [field, check] of Object.entries(REMINDER_FIELDS)) {
+        if (body[field] === undefined) continue;
+        const problem = check(body[field]);
+        if (problem) return `${field} ${problem}`;
+    }
+    const from = body.reminder_send_from, until = body.reminder_send_until;
+    if (Number.isInteger(from) && Number.isInteger(until) && from === until % 24) return 'The send hours must not start and end at the same time';
     if (timezone !== undefined && !isValidTimeZone(timezone)) return 'timezone must be a time zone like America/New_York';
     if (bill_receipt_note !== undefined && bill_receipt_note !== null &&
         (typeof bill_receipt_note !== 'string' || bill_receipt_note.length > 500)) {
@@ -175,6 +201,24 @@ const updateSettings = async (req: AuthRequest, res: Response) => {
             ]
         );
 
+        // Reminder settings: only the fields sent are changed. Column names come from the fixed list above.
+        const reminderEntries = Object.keys(REMINDER_FIELDS).filter((f) => req.body[f] !== undefined);
+        let row = result.rows[0];
+        if (row && reminderEntries.length > 0) {
+            const values = reminderEntries.map((f) => {
+                const v = req.body[f];
+                if (f === 'reminder_templates') return JSON.stringify(v);
+                if (f === 'reminder_reply_to') return typeof v === 'string' && v.trim() ? v.trim() : null;
+                return v;
+            });
+            const updated = await db.query(
+                `UPDATE store_settings SET ${reminderEntries.map((f, i) => `${f} = $${i + 1}`).join(', ')}
+                 WHERE tenant_id = $${values.length + 1} RETURNING ${SETTINGS_COLUMNS}`,
+                [...values, req.user.tenant_id]
+            );
+            row = updated.rows[0];
+        }
+
         // Store profile: only the fields sent are changed. Column names come from the fixed list above.
         const profileEntries = Object.entries(store ?? {}) as Array<[ProfileField, string | null]>;
         if (profileEntries.length > 0) {
@@ -192,8 +236,8 @@ const updateSettings = async (req: AuthRequest, res: Response) => {
         }
         await db.query('COMMIT');
 
-        if (result.rows.length === 0) return res.status(404).json({ error: 'Store settings not found' });
-        res.json({ ...result.rows[0], store: await getStoreProfile(req.user.tenant_id) });
+        if (!row) return res.status(404).json({ error: 'Store settings not found' });
+        res.json({ ...row, store: await getStoreProfile(req.user.tenant_id) });
     } catch (err) {
         await db.query('ROLLBACK');
         console.error('Error updating store settings:', err);

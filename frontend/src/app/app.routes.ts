@@ -44,6 +44,12 @@ export const routes: Routes = [
         canActivate: [authGuard],
     },
 
+    // Customers' unsubscribe link from a reminder email (public, no login)
+    {
+        path: 'unsubscribe',
+        loadComponent: () => import('./features/reminders/pages/unsubscribe/unsubscribe').then((m) => m.Unsubscribe),
+    },
+
     // =====================
     // Authentication routes (public)
     // ====================
@@ -78,6 +84,10 @@ export const routes: Routes = [
             {
                 path: 'end-of-day',
                 loadComponent: () => import('./features/end-of-day/pages/end-of-day/end-of-day').then((m) => m.EndOfDay),
+            },
+            {
+                path: 'reminders',
+                loadComponent: () => import('./features/reminders/pages/reminders/reminders').then((m) => m.Reminders),
             },
             {
                 path: 'inventory',

@@ -67,6 +67,7 @@ export class RepairFormModal {
     full_name: new FormControl('', { nonNullable: true }),
     phone_number: new FormControl('', { nonNullable: true }),
     email: new FormControl('', { nonNullable: true, validators: [Validators.email] }),
+    email_opt_in: new FormControl(false, { nonNullable: true }),
   });
 
   newDevice = new FormGroup({
@@ -170,6 +171,7 @@ export class RepairFormModal {
         full_name: c.full_name.trim(),
         phone_number: c.phone_number.trim() || undefined,
         email: c.email.trim() || undefined,
+        email_opt_in: c.email_opt_in,
       };
     } else {
       intake.client_id = this.selectedClient()!.id;
@@ -213,6 +215,9 @@ export class RepairFormModal {
     if (this.customerMode() === 'existing' && !this.selectedClient()) return 'Choose a customer, or add a new one.';
     if (this.customerMode() === 'new' && !this.newClient.controls.full_name.value.trim()) return 'Enter the customer\'s name.';
     if (this.newClient.controls.email.invalid) return 'The email address doesn\'t look right.';
+    if (this.customerMode() === 'new' && this.newClient.controls.email_opt_in.value && !this.newClient.controls.email.value.trim()) {
+      return 'Enter the customer\'s email to send them reminders.';
+    }
     if (this.deviceChoice() === null) return 'Choose the device being repaired, or add a new one.';
     if (this.deviceChoice() === 'new' && !this.newDevice.controls.model.value.trim()) return 'Enter the device model.';
     if (!this.repair.controls.issue_description.value.trim()) return 'Describe the problem.';

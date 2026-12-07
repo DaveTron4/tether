@@ -7,6 +7,9 @@ import { RepairService } from '../../../../core/services/repair';
 import { ProductService } from '../../../../core/services/product';
 import { StoreSettingsService } from '../../../../core/services/store-settings';
 import { PrintService } from '../../../../core/services/print';
+import { ReminderService } from '../../../../core/services/reminder';
+import { ClientService } from '../../../../core/services/client';
+import { SentReminder } from '../../../../shared/models/reminder.interface';
 import { AuthService } from '../../../../core/services/auth';
 import { Product } from '../../../../shared/models/product.interface';
 import {
@@ -34,6 +37,8 @@ export class RepairDetail {
   private settingsService = inject(StoreSettingsService);
   private printService = inject(PrintService);
   private authService = inject(AuthService);
+  private reminderService = inject(ReminderService);
+  private clientService = inject(ClientService);
 
   readonly labels = REPAIR_STATUS_LABELS;
   readonly styles = REPAIR_STATUS_STYLES;
@@ -41,6 +46,12 @@ export class RepairDetail {
   Number = Number;
 
   ticket = signal<RepairTicketDetail | null>(null);
+  /** Repair-ready emails for this ticket, newest first */
+  readyEmails = signal<SentReminder[]>([]);
+  readyEmailsOn = computed(() => {
+    const s = this.settingsService.settings();
+    return !!s?.reminders_enabled && !!s?.reminder_repair_ready;
+  });
   loading = signal(true);
   busy = signal(false);
   error = signal<string | null>(null);
@@ -135,11 +146,34 @@ export class RepairDetail {
     this.repairService.getTechnicians().subscribe({ next: (t) => this.technicians.set(t) });
     this.productService.getProducts().subscribe({ next: (p) => this.products.set(p) });
     this.settingsService.load().subscribe();
+    this.loadReadyEmails();
+  }
+
+  private loadReadyEmails() {
+    this.reminderService.list({ repair_ticket_id: this.id }).subscribe({
+      next: (rows) => this.readyEmails.set(rows),
+      error: () => this.readyEmails.set([]),
+    });
+  }
+
+  /** The customer said yes to email reminders (recorded on the customer) */
+  customerAgreed() {
+    const t = this.ticket();
+    if (!t) return;
+    this.clientService.updateConsent(t.client_id, { email_opt_in: true }).subscribe({
+      next: () => {
+        this.ticket.set({ ...t, client_email_opt_in: true });
+        this.notice.set('Email reminders turned on for this customer.');
+      },
+      error: (err) => this.error.set(apiError(err, 'Could not save.')),
+    });
   }
 
   // ---------- workflow ----------
   setStatus(action: StatusAction) {
-    this.run(this.repairService.changeStatus(this.id, action.status), `Marked "${this.labels[action.status]}"`);
+    this.run(this.repairService.changeStatus(this.id, action.status), `Marked "${this.labels[action.status]}"`, () =>
+      this.loadReadyEmails()
+    );
   }
 
   cancelTicket() {

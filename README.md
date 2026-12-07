@@ -51,7 +51,7 @@ Tether is a multi-tenant B2B SaaS application built for independent cell phone r
 > The current MVP plan is in [`docs/MVP_PLAN.md`](docs/MVP_PLAN.md).
 - [ ] **Multi-Location Support** — Multiple store locations per tenant with per-location inventory, employees, and analytics
 - [ ] **Reporting & Analytics** — Sales reports, inventory alerts, repair metrics
-- [ ] **Email Campaigns** — Personalized automated emails for reminders, promotions, and notifications
+- [ ] **Email Campaigns** — Promotions and other marketing emails (reminders are done: see MVP step 6)
 
 ## 🏗️ Project Structure
 
@@ -71,7 +71,8 @@ tether/
 │   │   ├── 005_checkout.sql
 │   │   ├── 006_store_tax_default.sql
 │   │   ├── 007_end_of_day.sql
-│   │   └── 008_day_close_preferences.sql
+│   │   ├── 008_day_close_preferences.sql
+│   │   └── 009_reminders.sql
 │   └── src/
 │       ├── index.ts
 │       ├── config/
@@ -380,7 +381,8 @@ All data endpoints (except login and health) require a valid JWT token via `Auth
 - `GET /api/clients/:id` - Get client by ID
 - `GET /api/clients/:id/summary` - Get client lifetime value & summary
 - `POST /api/clients` - Create new client *(enforces client limit)*
-- `PUT /api/clients/:id` - Update client
+- `PUT /api/clients/:id` - Update client (admins; also takes `email_opt_in`, `sms_opt_in`)
+- `PATCH /api/clients/:id/consent` - Record reminder consent, any staff: `{ email_opt_in?, sms_opt_in?, email? }`
 - `DELETE /api/clients/:id` - Delete client
 
 ### Products (inventory)
@@ -436,6 +438,20 @@ one by IMEI/serial (`track_imei`, phones).
 - `PUT /api/settings` (admins) takes `drawer_starting_cash` (the cash to start each day, or before the first
   close when carrying over), `drawer_start_mode` (`fixed` | `carry_over`), `day_close_by` (`anyone` |
   `admins`) and `blind_close` (true/false)
+
+### Customer reminders (email)
+Bill due soon, bill overdue and repair ready, only to customers who agreed (`clients.email_opt_in`).
+The server checks every few minutes and sends inside each store's send hours; each reminder goes out once.
+- `GET /api/reminders?client_id=&repair_ticket_id=&subscription_id=&status=&kind=` - Sent and failed reminders (all staff)
+- `GET /api/reminders/outlook` - What's due today: going out, already sent, and customers who can't be reminded (admins)
+- `POST /api/reminders/run` - Send what's due now, even outside the send hours (admins)
+- `GET /api/reminders/templates` - Default wording and fill-ins; `POST /api/reminders/preview` `{ kind, subject?, body? }` (admins)
+- `POST /api/reminders/test` - `{ to, kind? }` send an example to an address (admins)
+- `GET|POST /api/public/unsubscribe?token=` - The customer's unsubscribe link (no login; GET only reads)
+- `PUT /api/settings` (admins) takes `reminders_enabled`, `reminder_bill_due`, `reminder_bill_due_days`,
+  `reminder_bill_overdue`, `reminder_bill_overdue_days`, `reminder_repair_ready`, `reminder_send_from`,
+  `reminder_send_until` (hours in the store's time zone), `reminder_reply_to` and `reminder_templates`
+  (`{ bill_due: { subject, body } }`, empty = default wording)
 
 ### Carrier accounts (a customer's phone line, internet...)
 - `GET /api/subscriptions?client_id=&q=&status=overdue,due_soon` - Accounts with their bill status and next due date
@@ -539,6 +555,9 @@ All backend variables, with explanations, are in [`backend/.env.example`](backen
 | `FRONTEND_DIST` | Built Angular app to serve (default `../frontend/dist/frontend/browser`) | |
 | `ADMIN_PASSWORD` | Password for seeded users (`db:reset`, development only) | |
 | `STRIPE_*`, `FRONTEND_URL` | Online signup and billing. Unset = those routes answer 503 | |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` | Sending customer reminders (any SMTP email service). Unset = printed to the log in development, not sent in production | |
+| `APP_URL` | Public address for links in emails (unsubscribe). Defaults to `FRONTEND_URL` | |
+| `REMINDERS_SCHEDULER`, `REMINDER_INTERVAL_MINUTES` | `off` to run `npm run reminders:run` from cron instead; check interval (default 5) | |
 
 ## 📝 Development Scripts
 
@@ -551,6 +570,7 @@ npm start             # Run the compiled server (dist/index.js)
 npm run db:migrate    # Apply new migrations (safe on production, never drops data)
 npm run db:reset      # DEVELOPMENT ONLY: wipe, migrate and seed the database
 npm run store:create  # Create a store and its admin without Stripe (see below)
+npm run reminders:run # Send any reminders due now, for every store, and exit (for cron)
 ```
 
 ### Frontend

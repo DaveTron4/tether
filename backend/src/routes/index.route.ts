@@ -17,6 +17,8 @@ import userRoutes from './user.route.js';
 import stripeRoutes from './stripe.route.js';
 import settingsRoutes from './settings.route.js';
 import endOfDayRoutes from './endOfDay.route.js';
+import reminderRoutes from './reminder.route.js';
+import publicRoutes from './public.route.js';
 
 const router = Router();
 
@@ -52,6 +54,12 @@ router.use('/sales', verifyToken as any, requireActiveSubscription as any, saleR
 
 // End of day (every plan: closing the register is part of checkout)
 router.use('/end-of-day', verifyToken as any, requireActiveSubscription as any, endOfDayRoutes);
+
+// Customer reminders (every plan)
+router.use('/reminders', verifyToken as any, requireActiveSubscription as any, reminderRoutes);
+
+// Public pages reached from customer emails (no login)
+router.use('/public', publicRoutes);
 
 // User routes
 router.use('/users', verifyToken as any, requireActiveSubscription as any, userRoutes);

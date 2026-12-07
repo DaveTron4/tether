@@ -34,6 +34,7 @@ selling it to other stores.
 | Tax | Store tax rate; taxable yes/no per product or service (carrier bill payments are usually not taxed) | Store rate, taxable |
 | Receipts | Paper width (58 or 80mm), footer text, logo | 80mm |
 | Modules | Repairs, bill payments, IMEI phones, trade-ins on or off | Trade-ins off, rest on |
+| Reminders | On/off; which ones (bill due, overdue, repair ready) and how many days; send hours; reply-to; wording | Off; when on: all three, 2 days before / 1 day after, 9 AM–8 PM |
 
 ## MVP steps
 
@@ -177,14 +178,39 @@ Done:
 Not yet: logging paid outs during the day (one total with a note at closing for now), more than one drawer
 or shift per day, and month/date-range reports (the Pro "reports" module).
 
-### 6. Reminders and notifications (email first)
-- Bill due soon, bill overdue, repair ready for pickup.
-- Sent from the platform under the store's name; replies go to the store's email.
-- Customer consent (email / text opt-in) recorded on the customer.
-- A daily job plus a sent-reminders log so nobody gets the same message twice.
+### 6. Reminders and notifications (email first) ✅
+Done:
+- Three reminders, each switched on or off per store (Reminders → Setup, admins; migration `009_reminders.sql`):
+  - **Bill due soon**: N days before a saved carrier account's due day (default 2), if not paid yet.
+  - **Bill overdue**: N days after a missed due date (default 1). Only within a week of it, so old debts
+    aren't emailed when a store first turns reminders on.
+  - **Repair ready**: when a repair is marked ready for pickup, with the balance due. If it goes back to work
+    and is ready again, the customer gets a new email.
+- Sent from the platform with the store's name in the From; replies go to the store (its contact email or a
+  reply-to address it sets). Any SMTP email service works (`SMTP_HOST`, `EMAIL_FROM`); in development emails
+  are only printed. Every email ends with the store's details and an unsubscribe link (also the one-click
+  unsubscribe email apps show).
+- Each store sets the send hours (store time zone, default 9 AM–8 PM) and can rewrite each email's subject
+  and text with fill-ins like `{customer_first_name}`, `{carrier}`, `{due_date}`, `{device}`, with a preview
+  and a test email.
+- Consent on the customer: `email_opt_in` with when and how (staff, or the customer's unsubscribe link). Any
+  staff member can record it from the customer page or the repair page, or tick it at repair intake. Text
+  consent is recorded too, ready for texting later.
+- The server checks every 5 minutes (or `npm run reminders:run` from cron). Each reminder is claimed in the
+  `notifications` log before sending, so nobody gets the same message twice, even with two servers; failed
+  sends are retried up to 3 times.
+- Reminders page: **Today** (admins: going out, already sent, and customers with something due who can't be
+  reminded because they didn't agree or have no email, so staff can ask them), **Sent** (everyone, with the
+  full email and any error), **Setup** (admins). "Send now" sends what's due right away.
+- API checks: `test/api/reminders.api.mjs`, part of `npm run test:api`; wording and send hours in unit tests.
+
+Not yet: text messages (see "After the MVP"), a reminder when a repaired device hasn't been picked up after
+some days, and the email service account itself (set up with the deploy in step 7).
 
 ### 7. Deploy and pilot
 - Render or Railway: one web service (backend serving the frontend) + managed Postgres with daily backups.
+- An email service account (e.g. Amazon SES or Postmark) with the sending domain verified (SPF/DKIM), and
+  `SMTP_*`, `EMAIL_FROM`, `APP_URL` set.
   Test a restore once. A separate staging environment for trying changes.
 - Run alongside the store's paper system for 1–2 weeks before switching fully.
 - Spend a day at the counter watching staff use it.

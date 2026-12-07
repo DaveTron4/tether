@@ -48,6 +48,13 @@ export class ClientService {
   }
 
   // ==========================================================
+  // REMINDER CONSENT (any staff member; can add the email too)
+  // ==========================================================
+  updateConsent(id: number, changes: { email_opt_in?: boolean; sms_opt_in?: boolean; email?: string | null }) {
+    return this.http.patch<Client & { warning?: string }>(`${this.apiUrl}/${id}/consent`, changes);
+  }
+
+  // ==========================================================
   // GET CLIENT SUMMARY (Lifetime Value & Balance Due)
   // ==========================================================
   getClientSummary(id: number) {

@@ -56,6 +56,12 @@
             </li>
         }
         <li class="sidebar-item">
+            <a routerLink="/reminders" class="sidebar-btn" title="Reminders">
+                <lucide-icon name="bell" class="sidebar-icon" aria-hidden="true"></lucide-icon>
+                <span class="sidebar-label" [class.visible]="expanded">Reminders</span>
+            </a>
+        </li>
+        <li class="sidebar-item">
             <a routerLink="/orders" class="sidebar-btn" title="Orders">
                 <lucide-icon name="box" class="sidebar-icon" aria-hidden="true"></lucide-icon>
                 <span class="sidebar-label" [class.visible]="expanded">Orders</span>

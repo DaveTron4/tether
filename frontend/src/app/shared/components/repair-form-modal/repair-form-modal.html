@@ -52,6 +52,10 @@
             <label class="field">Email
               <input formControlName="email" type="email" autocomplete="off" />
             </label>
+            <label class="flex items-center gap-2 text-sm sm:col-span-3">
+              <input formControlName="email_opt_in" type="checkbox" />
+              Customer wants an email when the repair is ready (and other reminders)
+            </label>
           </div>
           <button type="button" (click)="useExistingCustomer()" class="mt-2 text-sm font-medium text-primary hover:underline">Search existing customers instead</button>
         }

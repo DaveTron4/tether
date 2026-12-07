@@ -47,6 +47,7 @@ export class ClientFormModal {
       fullName: new FormControl('', Validators.required),
       phone: new FormControl(''),
       email: new FormControl(''),
+      emailOptIn: new FormControl(false),
       zipCode: new FormControl(''),
       notes: new FormControl(''),
       subscriptions: new FormArray([]),
@@ -90,10 +91,15 @@ export class ClientFormModal {
     }
 
     const formValue = this.clientForm.value;
+    if (formValue.emailOptIn && !formValue.email?.trim()) {
+      alert('Add the customer\'s email so reminders can be sent.');
+      return;
+    }
     const newClient: Client = {
       full_name: formValue.fullName,
       phone_number: formValue.phone,
       email: formValue.email,
+      email_opt_in: !!formValue.emailOptIn,
       zip_code: formValue.zipCode,
       notes: formValue.notes,
       status: formValue.status,

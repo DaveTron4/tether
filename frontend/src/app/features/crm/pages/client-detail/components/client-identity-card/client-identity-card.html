@@ -52,6 +52,40 @@
 
             <hr class="border-gray-200">
 
+            <!-- Reminder consent and what was sent -->
+            <div class="flex flex-col gap-2" data-testid="client-reminders">
+                <p class="text-xs text-gray-500 uppercase tracking-wide font-semibold">Email reminders</p>
+                @if (client?.email_opt_in) {
+                    <p class="text-sm text-green-700">On{{ client?.email_opt_in_at ? ' since ' + (client?.email_opt_in_at | date: 'MMM d, y') : '' }}</p>
+                    @if (!client?.email) { <p class="text-xs text-amber-700">No email address saved, so nothing can be sent.</p> }
+                    <button type="button" class="self-start text-sm text-gray-600 underline" [disabled]="savingConsent" (click)="setConsent(false)">Turn off</button>
+                } @else {
+                    <p class="text-sm text-gray-600">
+                        Off{{ client?.consent_source === 'unsubscribe_link' ? ': the customer unsubscribed from an email' : '' }}
+                    </p>
+                    @if (!client?.email) {
+                        <input type="email" class="w-full text-sm" placeholder="Customer's email" [value]="newEmail" (input)="newEmail = $any($event.target).value" />
+                    }
+                    <button type="button" class="self-start px-3 py-1.5 text-sm font-medium text-primary border border-primary rounded-lg hover:bg-primary-light"
+                        [disabled]="savingConsent" (click)="setConsent(true)">Customer agreed</button>
+                    <p class="text-xs text-gray-500">Bill due dates and repairs ready for pickup. Ask the customer first.</p>
+                }
+                @if (consentError) { <p class="text-xs text-red-600">{{ consentError }}</p> }
+                @if (reminders.length) {
+                    <ul class="text-xs text-gray-600 space-y-1 mt-1">
+                        @for (n of reminders; track n.id) {
+                            <li>
+                                <span [class.text-red-600]="n.status === 'failed'">{{ labels[n.kind] }}</span>
+                                · {{ (n.sent_at || n.created_at) | date: 'MMM d, h:mm a' }}
+                                @if (n.status === 'failed') { <span class="text-red-600">(failed)</span> }
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+
+            <hr class="border-gray-200">
+
             <!-- Quick Actions -->
             <div class="flex flex-col gap-2">
                 <p class="text-xs text-gray-500 uppercase tracking-wide font-semibold">Quick Actions</p>

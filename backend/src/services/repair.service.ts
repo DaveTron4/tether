@@ -78,13 +78,14 @@ export const createTicket = async (db: PoolClient, actor: Actor, body: any) => {
     const limitError = await checkLimit(tenantId, 'maxClients');
     if (limitError) throw new HttpError(403, limitError.message);
     const res = await db.query(
-      `INSERT INTO clients (tenant_id, full_name, phone_number, email, last_visit)
-       VALUES ($1, $2, $3, $4, NOW()) RETURNING id`,
+      `INSERT INTO clients (tenant_id, full_name, phone_number, email, last_visit, email_opt_in, email_opt_in_at, consent_source)
+       VALUES ($1, $2, $3, $4, NOW(), $5, CASE WHEN $5 THEN NOW() END, CASE WHEN $5 THEN 'store' END) RETURNING id`,
       [
         tenantId,
         requiredText(body.client.full_name, 'Customer name', 100),
         optionalText(body.client.phone_number, 'Phone number', 20),
         optionalText(body.client.email, 'Email', 100),
+        body.client.email_opt_in === true,
       ]
     );
     clientId = res.rows[0].id;
@@ -521,7 +522,7 @@ export const getTicket = async (db: PoolClient, tenantId: string, ticketId: unkn
   const ticketRes = await db.query(
     `SELECT ${LIST_COLUMNS},
             rt.condition_notes, rt.internal_notes, rt.updated_at,
-            c.email AS client_email,
+            c.email AS client_email, c.email_opt_in AS client_email_opt_in,
             d.device_type, d.manufacturer, d.model, d.color AS device_color, d.device_passcode,
             COALESCE(creator.full_name, creator.username) AS created_by_name
      ${LIST_JOINS}

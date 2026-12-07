@@ -48,6 +48,30 @@
             <a [routerLink]="['/clients', t.client_id]" class="text-lg font-semibold">{{ t.client_name }}</a>
             <p class="text-sm text-gray-700">{{ t.client_phone || 'No phone' }}</p>
             @if (t.client_email) { <p class="text-sm text-gray-700">{{ t.client_email }}</p> }
+            <div class="mt-2 text-xs" data-testid="ready-email">
+              @if (readyEmails()[0]; as last) {
+                @if (last.status === 'sent') {
+                  <p class="text-green-700">Ready email sent {{ last.sent_at | date: 'MMM d, h:mm a' }}</p>
+                } @else if (last.status === 'failed') {
+                  <p class="text-red-600">Ready email failed: {{ last.error }}</p>
+                } @else {
+                  <p class="text-gray-600">Sending the ready email…</p>
+                }
+              } @else if (!t.client_email_opt_in) {
+                <p class="text-gray-500">No email reminders for this customer.</p>
+                @if (t.client_email) {
+                  <button type="button" class="mt-1 text-primary underline" (click)="customerAgreed()">Customer agreed to email reminders</button>
+                }
+              } @else if (!t.client_email) {
+                <p class="text-amber-700">Wants email reminders but has no email saved.</p>
+              } @else if (!readyEmailsOn()) {
+                <p class="text-gray-500">Ready emails are off for the store (Reminders → Setup).</p>
+              } @else if (t.status === 'Done') {
+                <p class="text-gray-600">The ready email goes out within a few minutes.</p>
+              } @else {
+                <p class="text-gray-500">Gets an email when it's marked ready.</p>
+              }
+            </div>
           </div>
           <div>
             <h2 class="panel-title">Device</h2>

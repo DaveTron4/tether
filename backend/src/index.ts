@@ -8,6 +8,7 @@ import routes from './routes/index.route.js';
 import { handleWebhook } from './controllers/stripe.controller.js';
 import { requireStripe } from './config/stripe.js';
 import { assertEncryptionConfigured } from './utils/crypto.js';
+import { startReminderScheduler } from './services/reminderScheduler.js';
 
 // Fail at startup, not on the first save, if required secrets are missing
 for (const name of ['JWT_SECRET', 'DATA_ENCRYPTION_KEY']) {
@@ -82,4 +83,5 @@ app.use((err: any, req: express.Request, res: express.Response, next: express.Ne
 // Start server
 app.listen(PORT, () => {
   console.log(`🚀 Server running on http://localhost:${PORT}`);
+  startReminderScheduler();
 });
