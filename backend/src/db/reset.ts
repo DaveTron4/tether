@@ -44,6 +44,9 @@ const seedTenantsTable = async () => {
         VALUES ('QuickFix Mobile', 'quickfix', 'hello@quickfix.com', '770-555-1234', '456 Peachtree Rd', 'Decatur', 'GA', '30030', 'active', 'starter')
     `);
 
+    // New stores start with no tax; the test stores use 8%
+    await pool.query(`UPDATE tenants SET tax_rate = 0.08 WHERE subdomain IN ('tether', 'quickfix')`);
+
     console.log("🌱 Tenants seeded (system + tether + quickfix)");
 };
 

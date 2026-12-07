@@ -28,6 +28,8 @@ export type SaleInput = {
   paymentMethod: unknown;
   items: unknown[];
   note?: unknown;
+  /** Admins can sell below (or above) the shelf price; staff sell at the listed price */
+  canChangePrice?: boolean;
 };
 
 type Line = {
@@ -63,16 +65,18 @@ const taxRate = async (db: PoolClient, tenantId: string): Promise<number> => {
 export const lineTaxCents = (unitPriceCents: number, quantity: number, rate: number, taxable: boolean): number =>
   taxable ? Math.round(unitPriceCents * quantity * rate) : 0;
 
-/** A price typed at the counter (a discount), or the list price. */
-const salePrice = (override: unknown, listCents: number): number => {
+/** A price typed at the counter (a discount), or the list price. Only admins can change it. */
+const salePrice = (override: unknown, listCents: number, canChangePrice: boolean): number => {
   if (override === undefined || override === null || override === '') return listCents;
-  return amountOrThrow(override, 'Price');
+  const cents = amountOrThrow(override, 'Price');
+  if (cents !== listCents && !canChangePrice) throw new HttpError(403, 'Only an admin can change a price');
+  return cents;
 };
 
 // ---------- line builders ----------
 
 // A counted product (case, charger...): stock goes down.
-const productLine = async (db: PoolClient, tenantId: string, rate: number, item: any): Promise<Line> => {
+const productLine = async (db: PoolClient, tenantId: string, rate: number, item: any, canChangePrice: boolean): Promise<Line> => {
   if (!isPositiveInt(item.product_id)) throw new HttpError(400, 'Each product line needs a valid product_id');
   const quantity = item.quantity ?? 1;
   if (!isPositiveInt(quantity) || quantity > 1000) throw new HttpError(400, 'Quantity must be a whole number greater than 0');
@@ -92,7 +96,7 @@ const productLine = async (db: PoolClient, tenantId: string, rate: number, item:
   }
 
   const listCents = toCents(product.price);
-  const priceCents = salePrice(item.price, listCents);
+  const priceCents = salePrice(item.price, listCents, canChangePrice);
   return {
     product_id: product.id,
     product_unit_id: null,
@@ -112,7 +116,7 @@ const productLine = async (db: PoolClient, tenantId: string, rate: number, item:
 };
 
 // One exact phone (IMEI): marked sold and, when the customer is known, added to their devices.
-const unitLine = async (db: PoolClient, tenantId: string, rate: number, clientId: number | null, item: any): Promise<Line> => {
+const unitLine = async (db: PoolClient, tenantId: string, rate: number, clientId: number | null, item: any, canChangePrice: boolean): Promise<Line> => {
   if (!isPositiveInt(item.product_unit_id)) throw new HttpError(400, 'Each phone line needs a valid product_unit_id');
   const res = await db.query(
     `SELECT u.id, u.imei, u.status, u.price, u.color, u.condition, u.carrier_lock,
@@ -126,7 +130,7 @@ const unitLine = async (db: PoolClient, tenantId: string, rate: number, clientId
   if (unit.status !== 'in_stock') throw new HttpError(409, `${unit.imei} is not in stock (${unit.status})`);
 
   const listCents = toCents(unit.price ?? unit.product_price);
-  const priceCents = salePrice(item.price, listCents);
+  const priceCents = salePrice(item.price, listCents, canChangePrice);
   const condition = unit.condition && unit.condition !== 'New' ? ` (${unit.condition})` : '';
   return {
     product_id: unit.product_id,
@@ -272,10 +276,11 @@ export const recordSale = async (db: PoolClient, input: SaleInput) => {
   if (new Set(unitIds).size !== unitIds.length) throw new HttpError(400, 'The same phone is in the cart twice');
 
   const rate = await taxRate(db, tenantId);
+  const canChangePrice = input.canChangePrice === true;
   const lines: Line[] = [];
   for (const item of items as any[]) {
-    if (item?.product_unit_id !== undefined) lines.push(await unitLine(db, tenantId, rate, clientId, item));
-    else if (item?.product_id !== undefined) lines.push(await productLine(db, tenantId, rate, item));
+    if (item?.product_unit_id !== undefined) lines.push(await unitLine(db, tenantId, rate, clientId, item, canChangePrice));
+    else if (item?.product_id !== undefined) lines.push(await productLine(db, tenantId, rate, item, canChangePrice));
     else if (item?.repair_ticket_id !== undefined) lines.push(await repairPaymentLine(db, tenantId, userId, clientId, item));
     else throw new HttpError(400, 'Each item needs a product_id, product_unit_id or repair_ticket_id');
   }

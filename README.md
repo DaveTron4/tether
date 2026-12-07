@@ -68,7 +68,8 @@ tether/
 │   │   ├── 002_mvp_foundation.sql
 │   │   ├── 003_repair_workflow.sql
 │   │   ├── 004_bill_payments.sql
-│   │   └── 005_checkout.sql
+│   │   ├── 005_checkout.sql
+│   │   └── 006_store_tax_default.sql
 │   └── src/
 │       ├── index.ts
 │       ├── config/
@@ -412,12 +413,13 @@ one by IMEI/serial (`track_imei`, phones).
 - `POST /api/sales` - Checkout: `{ client_id?, payment_method, note?, items }` where each item is
   `{ product_id, quantity, price? }`, `{ product_unit_id, price? }` (a phone by IMEI) or
   `{ repair_ticket_id, amount }`. Tax is added per taxable line at the store's rate; all or nothing.
+  Only admins can send a `price` different from the listed one (403 otherwise).
 - `GET /api/sales` - Sales (`?from=&to=` days in the store's time zone, `?q=` receipt #, IMEI, customer,
   phone or item, `?client_id=`)
 - `GET /api/sales/:id` - Receipt with lines (IMEIs) and its refunds
 - `POST /api/sales/:id/refund` - Refund lines (admins): `{ items: [{ sale_item_id, quantity }], payment_method, reason }`.
   Puts phones and stock back and takes repair payments off the ticket.
-- `PUT /api/settings` also takes `tax_rate` (a fraction, e.g. `0.08`), admins only
+- `PUT /api/settings` also takes `tax_rate` (a fraction, e.g. `0.08`), admins only. New stores start at 0.
 
 ### Carrier accounts (a customer's phone line, internet...)
 - `GET /api/subscriptions?client_id=&q=&status=overdue,due_soon` - Accounts with their bill status and next due date

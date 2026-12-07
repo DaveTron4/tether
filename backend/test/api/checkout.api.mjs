@@ -88,7 +88,13 @@ check('a failed sale changes nothing', r.status === 409, r.body);
 byCode = await products();
 check('… the phone is still in stock', byCode['887276123456'].stock_quantity === 3, byCode['887276123456']);
 
-r = await emp('POST', '/sales', {
+r = await emp('POST', '/sales', { payment_method: 'Cash', items: [{ product_id: wallet.id, quantity: 1, price: 10 }] });
+check('only admins change a price', r.status === 403, r.body);
+r = await emp('POST', '/sales', { payment_method: 'Cash', items: [{ product_id: wallet.id, quantity: 1, price: 15 }] });
+check('staff can send the listed price', r.status === 201, r.body);
+await admin('POST', `/sales/${r.body.sale?.id}/refund`, { payment_method: 'Cash', reason: 'test', items: [{ sale_item_id: r.body.sale?.items[0].id, quantity: 1 }] });
+
+r = await admin('POST', '/sales', {
   client_id: john.id, payment_method: 'Card',
   items: [
     { product_unit_id: unitA.id },

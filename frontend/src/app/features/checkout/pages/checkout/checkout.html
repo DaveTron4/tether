@@ -31,6 +31,13 @@
 
   @switch (view()) {
     @case ('register') {
+      @if (isAdmin() && settings() && taxRate() === 0) {
+        <div class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          No sales tax is set for this store.
+          <button type="button" class="font-semibold underline" (click)="showView('setup')">Set your tax rate</button>
+          if you charge tax.
+        </div>
+      }
       <div class="grid gap-5 lg:grid-cols-3">
         <!-- ============ SCAN + CART ============ -->
         <div class="flex flex-col gap-4 lg:col-span-2">
@@ -112,8 +119,13 @@
                       } @else { 1 }
                     </td>
                     <td class="px-3 py-2 text-right">
-                      <input type="number" min="0" step="0.01" class="w-24 py-1 text-right" [attr.aria-label]="'Price of ' + l.description"
-                             [value]="(l.priceCents / 100).toFixed(2)" (change)="setPrice(l, $any($event.target).value)" />
+                      <!-- Admins can change prices (discounts); anyone can take part of a repair balance -->
+                      @if (isAdmin() || l.kind === 'repair') {
+                        <input type="number" min="0" step="0.01" class="w-24 py-1 text-right" [attr.aria-label]="(l.kind === 'repair' ? 'Amount paid on ' : 'Price of ') + l.description"
+                               [value]="(l.priceCents / 100).toFixed(2)" (change)="setPrice(l, $any($event.target).value)" />
+                      } @else {
+                        {{ money(l.priceCents / 100) }}
+                      }
                       @if (l.kind !== 'repair' && l.priceCents < l.listCents) {
                         <span class="block text-xs text-green-700"><s class="text-gray-400">{{ money(l.listCents / 100) }}</s> −{{ money((l.listCents - l.priceCents) / 100) }}</span>
                       }

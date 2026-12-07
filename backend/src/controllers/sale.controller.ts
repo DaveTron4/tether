@@ -3,6 +3,7 @@ import { recordSale, getSale, listSales, refundSale } from '../services/sale.ser
 import { HttpError, isPositiveInt } from '../utils/httpError.js';
 
 // Checkout and sales history. The rules live in services/sale.service.ts.
+// Only admins can change a price at the counter (discounts).
 // Card payments are run on the store's own card terminal; Tether only records the method.
 
 // POST /api/sales
@@ -17,6 +18,7 @@ const createSale = inTransaction(async (db, actor, req) => {
         paymentMethod: payment_method,
         items,
         note,
+        canChangePrice: ['admin', 'superadmin'].includes(actor.role),
     });
     return { message: 'Sale completed successfully', sale };
 }, 201);

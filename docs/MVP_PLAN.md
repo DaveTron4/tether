@@ -118,8 +118,9 @@ Done:
   serials and MEIDs are accepted as-is (`utils/imei.ts`, unit tested).
 - Checkout page (`/checkout`, where staff land after login): one scan box for IMEIs, barcodes and product
   names. Scanning a phone's IMEI adds that phone; scanning the box barcode of a phone model asks which
-  phone; a sold or unknown code says so ("already sold on receipt #12"). Price can be changed per line
-  (discounts show on the receipt), quantity for counted items. Optional customer: shows their repairs with
+  phone; a sold or unknown code says so ("already sold on receipt #12"). Admins can change a line's price
+  (discounts show on the receipt; staff sell at the listed price, enforced by the server), quantity for
+  counted items. Optional customer: shows their repairs with
   a balance to pay in the same sale, and a phone they buy is saved to their devices. Tax per taxable line
   at the store's rate (repair payments are not taxed). Cash received, quick amounts and change due.
   The receipt prints automatically (can be turned off per device).
@@ -127,7 +128,8 @@ Done:
   customer, phone or item. Receipt detail, reprint, and refunds (admins): pick lines and quantities, the
   refund method and a reason. A refund is its own receipt (negative amounts) linked to the original;
   phones and products go back in stock and repair payments come off the ticket.
-- Setup tab (admins): the sales tax rate.
+- Setup tab (admins): the sales tax rate, set by each store. New stores start at 0% (migration
+  `006_store_tax_default.sql`) and admins see a reminder at the register until they set one.
 - Inventory page (`/inventory`): products with search, category and low-stock filters; add/edit/archive,
   "received more" / "counted the shelf" for counted items, and for phones: receive by scanning IMEIs (one
   per line, details apply to the batch; nothing is saved if one IMEI is wrong), list in stock / sold /
@@ -135,8 +137,7 @@ Done:
 - Phones tracked by IMEI can't be used up as repair parts (their stock is their units).
 - API checks: `test/api/checkout.api.mjs`, part of `npm run test:api`.
 
-Not yet: trade-ins (after the MVP), discounts limited to admins (all staff can change a price for now),
-gift cards / split payments (one payment method per sale; ring up two sales to split).
+Not yet: trade-ins (after the MVP), gift cards / split payments (one payment method per sale; ring up two sales to split).
 
 ### 5. End-of-day report
 Sales by payment method and cash expected in the drawer, split three ways:

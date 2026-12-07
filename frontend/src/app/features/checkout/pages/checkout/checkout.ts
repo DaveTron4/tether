@@ -313,6 +313,7 @@ export class Checkout {
   }
 
   setPrice(line: CartLine, value: string) {
+    if (line.kind !== 'repair' && !this.isAdmin()) return; // the server refuses it too
     const cents = toCents(value);
     if (!Number.isFinite(cents) || cents < 0 || value === '') return;
     if (line.kind === 'repair' && (cents === 0 || cents > line.listCents)) {
