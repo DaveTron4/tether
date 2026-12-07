@@ -283,11 +283,14 @@ export const addPart = async (db: PoolClient, actor: Actor, ticketId: unknown, b
   if (!isPositiveInt(Number(body.product_id))) throw new HttpError(400, 'Choose a part from inventory');
 
   const productRes = await db.query(
-    'SELECT id, name, cost, stock_quantity FROM products WHERE id = $1 AND tenant_id = $2 FOR UPDATE',
+    'SELECT id, name, cost, stock_quantity, track_imei, is_active FROM products WHERE id = $1 AND tenant_id = $2 FOR UPDATE',
     [Number(body.product_id), actor.tenantId]
   );
   const product = productRes.rows[0];
   if (!product) throw new HttpError(404, 'Part not found in inventory');
+  if (!product.is_active) throw new HttpError(400, `"${product.name}" is archived`);
+  // Phones tracked by IMEI are counted by their units, so they can't be used up as a part
+  if (product.track_imei) throw new HttpError(400, `"${product.name}" is tracked by IMEI and can't be used as a part`);
   if (product.stock_quantity < quantity) {
     throw new HttpError(409, `Not enough stock for "${product.name}" (${product.stock_quantity} left)`);
   }

@@ -72,6 +72,9 @@ await admin('POST', `/products/${wallet.id}/stock`, { set_quantity: 10 });
 r = await qf('GET', `/products/${moto.id}/units`);
 check('another store cannot list these units', r.status === 404, r.body);
 
+r = await emp('POST', '/repairs/1/parts', { product_id: galaxy.id, quantity: 1 });
+check('a phone tracked by IMEI cannot be used as a repair part', r.status === 400, r.body);
+
 // --- Checkout
 const john = (await emp('GET', '/clients')).body.find((c) => c.full_name === 'John Doe');
 const devicesBefore = (await emp('GET', `/devices/client/${john.id}`)).body;
