@@ -5,11 +5,33 @@ import { pool } from '../config/database.js';
 // ==========================================
 // Store settings
 // ==========================================
-// Per-store configuration. Each store chooses how it works; defaults live in the migration.
+// Per-store configuration. Each store chooses how it works; defaults live in the migrations.
+// The response also includes the store's profile (name, address...) used on receipts and claim slips.
 
 export const MODULE_KEYS = ['repairs', 'bill_payments', 'serialized_inventory', 'trade_ins'] as const;
 
-const SETTINGS_COLUMNS = 'receipt_paper_width_mm, receipt_footer, payment_methods, enabled_modules, updated_at';
+const SETTINGS_COLUMNS = 'receipt_paper_width_mm, receipt_footer, payment_methods, enabled_modules, repair_terms, updated_at';
+
+// The store's own details (tenants table), with their maximum lengths
+const STORE_PROFILE_FIELDS = {
+    store_name: 255,
+    contact_email: 100,
+    contact_phone: 20,
+    address_line1: 255,
+    address_city: 100,
+    address_state: 100,
+    address_zip: 20,
+} as const;
+type ProfileField = keyof typeof STORE_PROFILE_FIELDS;
+
+const getStoreProfile = async (tenantId: string) => {
+    const result = await pool.query(
+        `SELECT ${Object.keys(STORE_PROFILE_FIELDS).join(', ')}, subdomain AS store_id, tax_rate, currency
+         FROM tenants WHERE id = $1`,
+        [tenantId]
+    );
+    return result.rows[0] ?? null;
+};
 
 // GET /api/settings — any logged-in user (checkout and receipts need these)
 const getSettings = async (req: AuthRequest, res: Response) => {
@@ -22,7 +44,7 @@ const getSettings = async (req: AuthRequest, res: Response) => {
         );
         if (result.rows.length === 0) return res.status(404).json({ error: 'Store settings not found' });
 
-        res.json(result.rows[0]);
+        res.json({ ...result.rows[0], store: await getStoreProfile(req.user.tenant_id) });
     } catch (err) {
         console.error('Error fetching store settings:', err);
         res.status(500).json({ error: 'Internal Server Error' });
@@ -31,7 +53,7 @@ const getSettings = async (req: AuthRequest, res: Response) => {
 
 // Returns an error message, or null if the update is valid
 const validateSettings = (body: any): string | null => {
-    const { receipt_paper_width_mm, receipt_footer, payment_methods, enabled_modules } = body;
+    const { receipt_paper_width_mm, receipt_footer, payment_methods, enabled_modules, repair_terms, store } = body;
 
     if (receipt_paper_width_mm !== undefined && ![58, 80].includes(receipt_paper_width_mm)) {
         return 'receipt_paper_width_mm must be 58 or 80';
@@ -39,6 +61,10 @@ const validateSettings = (body: any): string | null => {
     if (receipt_footer !== undefined && receipt_footer !== null &&
         (typeof receipt_footer !== 'string' || receipt_footer.length > 500)) {
         return 'receipt_footer must be text of at most 500 characters';
+    }
+    if (repair_terms !== undefined && repair_terms !== null &&
+        (typeof repair_terms !== 'string' || repair_terms.length > 2000)) {
+        return 'repair_terms must be text of at most 2000 characters';
     }
     if (payment_methods !== undefined) {
         if (!Array.isArray(payment_methods) || payment_methods.length === 0 || payment_methods.length > 20) {
@@ -57,28 +83,40 @@ const validateSettings = (body: any): string | null => {
             if (typeof value !== 'boolean') return `Module "${key}" must be true or false`;
         }
     }
+    if (store !== undefined) {
+        if (typeof store !== 'object' || store === null || Array.isArray(store)) return 'store must be an object';
+        for (const [key, value] of Object.entries(store)) {
+            if (!(key in STORE_PROFILE_FIELDS)) return `Unknown store field "${key}"`;
+            if (value !== null && typeof value !== 'string') return `${key} must be text`;
+            if (typeof value === 'string' && value.length > STORE_PROFILE_FIELDS[key as ProfileField]) return `${key} is too long`;
+        }
+        if ('store_name' in store && !String(store.store_name ?? '').trim()) return 'store_name cannot be empty';
+    }
     return null;
 };
 
 // PUT /api/settings — admins only. Send only the fields to change.
 const updateSettings = async (req: AuthRequest, res: Response) => {
+    if (!req.user) return res.status(401).json({ error: 'Unauthorized' });
+
+    const error = validateSettings(req.body || {});
+    if (error) return res.status(400).json({ error });
+
+    const { receipt_paper_width_mm, receipt_footer, payment_methods, enabled_modules, repair_terms, store } = req.body;
+
+    const db = await pool.connect();
     try {
-        if (!req.user) return res.status(401).json({ error: 'Unauthorized' });
-
-        const error = validateSettings(req.body || {});
-        if (error) return res.status(400).json({ error });
-
-        const { receipt_paper_width_mm, receipt_footer, payment_methods, enabled_modules } = req.body;
-
-        const result = await pool.query(
+        await db.query('BEGIN');
+        const result = await db.query(
             `UPDATE store_settings SET
                 receipt_paper_width_mm = COALESCE($1, receipt_paper_width_mm),
                 receipt_footer = CASE WHEN $2::boolean THEN $3 ELSE receipt_footer END,
                 payment_methods = COALESCE($4::jsonb, payment_methods),
                 -- merged, so changing one module leaves the others as they were
                 enabled_modules = enabled_modules || COALESCE($5::jsonb, '{}'::jsonb),
+                repair_terms = CASE WHEN $6::boolean THEN $7 ELSE repair_terms END,
                 updated_at = CURRENT_TIMESTAMP
-             WHERE tenant_id = $6
+             WHERE tenant_id = $8
              RETURNING ${SETTINGS_COLUMNS}`,
             [
                 receipt_paper_width_mm ?? null,
@@ -86,15 +124,32 @@ const updateSettings = async (req: AuthRequest, res: Response) => {
                 receipt_footer ?? null,
                 payment_methods ? JSON.stringify(payment_methods.map((m: string) => m.trim())) : null,
                 enabled_modules ? JSON.stringify(enabled_modules) : null,
+                repair_terms !== undefined,
+                repair_terms ?? null,
                 req.user.tenant_id,
             ]
         );
-        if (result.rows.length === 0) return res.status(404).json({ error: 'Store settings not found' });
 
-        res.json(result.rows[0]);
+        // Store profile: only the fields sent are changed. Column names come from the fixed list above.
+        const profileEntries = Object.entries(store ?? {}) as Array<[ProfileField, string | null]>;
+        if (profileEntries.length > 0) {
+            const sets = profileEntries.map(([key], i) => `${key} = $${i + 1}`);
+            const values = profileEntries.map(([, value]) => (typeof value === 'string' ? value.trim() || null : null));
+            await db.query(
+                `UPDATE tenants SET ${sets.join(', ')}, updated_at = NOW() WHERE id = $${values.length + 1}`,
+                [...values, req.user.tenant_id]
+            );
+        }
+        await db.query('COMMIT');
+
+        if (result.rows.length === 0) return res.status(404).json({ error: 'Store settings not found' });
+        res.json({ ...result.rows[0], store: await getStoreProfile(req.user.tenant_id) });
     } catch (err) {
+        await db.query('ROLLBACK');
         console.error('Error updating store settings:', err);
         res.status(500).json({ error: 'Internal Server Error' });
+    } finally {
+        db.release();
     }
 };
 
