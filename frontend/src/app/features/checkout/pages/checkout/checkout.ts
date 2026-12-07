@@ -87,6 +87,22 @@ export class Checkout {
       .slice(0, 8);
   });
 
+  // ---------- product grid ----------
+  gridCategory = signal('');
+  /** 'All' plus the categories this store actually has products in */
+  gridCategories = computed(() => ['', ...new Set(this.products().filter((p) => p.is_active).map((p) => p.category))]);
+  gridProducts = computed(() =>
+    this.products()
+      .filter((p) => p.is_active && (!this.gridCategory() || p.category === this.gridCategory()))
+      .sort((a, b) => a.name.localeCompare(b.name))
+  );
+
+  inCartCount(p: Product) {
+    return this.cart()
+      .filter((l) => (l.kind === 'product' && l.id === p.id) || (l.kind === 'unit' && l.description === p.name))
+      .reduce((s, l) => s + l.quantity, 0);
+  }
+
   // ---------- cart ----------
   cart = signal<CartLine[]>([]);
   subtotalCents = computed(() => this.cart().reduce((s, l) => s + l.priceCents * l.quantity, 0));

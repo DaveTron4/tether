@@ -1,8 +1,8 @@
-<div class="mx-auto flex w-full max-w-7xl flex-col gap-5 p-6">
+<div class="page">
   <div class="flex flex-wrap items-center justify-between gap-3">
     <div>
-      <h1 class="text-2xl font-bold text-gray-900">Repairs</h1>
-      <p class="text-sm text-gray-500">
+      <h1 class="page-title">Repairs</h1>
+      <p class="page-subtitle">
         {{ activeTickets().length }} in the shop · {{ readyCount() }} ready for pickup
         @if (overdueCount() > 0) { · <span class="font-semibold text-red-700">{{ overdueCount() }} past their ready-by time</span> }
       </p>

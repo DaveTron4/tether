@@ -1,4 +1,4 @@
-<div class="flex flex-col gap-6 p-6">
+<div class="flex flex-col gap-6 p-1 pt-5">
   @if (error()) {
     <div class="rounded-lg border border-red-200 bg-red-50 p-4 text-red-700" role="alert">{{ error() }}</div>
   }
@@ -8,21 +8,12 @@
     </div>
   }
 
-  <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
-    <div class="rounded-lg border border-red-200 bg-red-50 p-4">
-      <p class="mb-1 text-xs font-semibold uppercase tracking-wide text-red-600">Owes the store</p>
-      <p class="text-3xl font-bold text-red-700">{{ money(balanceDue) }}</p>
-      <p class="text-xs text-red-600">Unpaid repairs</p>
+  <!-- The owed balance and account count are on the customer card; here only what needs doing -->
+  @if (attentionCount() > 0) {
+    <div class="attention flex items-center gap-3 rounded-[12px] px-4 py-3 font-semibold">
+      {{ attentionCount() }} {{ attentionCount() === 1 ? 'bill is' : 'bills are' }} due soon or late. Pay below, or call the customer.
     </div>
-    <div class="rounded-lg border border-blue-200 bg-blue-50 p-4">
-      <p class="mb-1 text-xs font-semibold uppercase tracking-wide text-blue-600">Carrier accounts</p>
-      <p class="text-3xl font-bold text-blue-700">{{ activeCount() }}</p>
-    </div>
-    <div class="rounded-lg border border-amber-200 bg-amber-50 p-4">
-      <p class="mb-1 text-xs font-semibold uppercase tracking-wide text-amber-700">Bills due or overdue</p>
-      <p class="text-3xl font-bold text-amber-800">{{ attentionCount() }}</p>
-    </div>
-  </div>
+  }
 
   <section class="flex flex-col gap-4">
     <div class="flex flex-wrap items-center justify-between gap-2">
@@ -34,7 +25,7 @@
     </div>
 
     @if (subscriptions().length > 0) {
-      <div class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+      <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
         @for (s of subscriptions(); track s.id) {
           <app-subscription-card [subscription]="s" (edit)="editAccount($event)" (pay)="payBill($event)" />
         }
@@ -51,7 +42,7 @@
       <h2 class="text-lg font-bold text-gray-900">Recent bill payments</h2>
       <div class="overflow-x-auto rounded-lg border border-gray-200 bg-white">
         <table class="w-full text-left text-sm">
-          <thead class="bg-gray-50 text-xs uppercase text-gray-500">
+          <thead class="bg-gray-50 text-xs text-gray-500">
             <tr><th class="px-3 py-2">Date</th><th class="px-3 py-2">#</th><th class="px-3 py-2">Account</th><th class="px-3 py-2 text-right">Paid</th><th class="px-3 py-2">Confirmation</th><th></th></tr>
           </thead>
           <tbody class="divide-y divide-gray-100">

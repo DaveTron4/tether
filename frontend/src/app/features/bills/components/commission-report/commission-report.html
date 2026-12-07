@@ -19,10 +19,10 @@
 
   @if (report(); as r) {
     <div class="grid grid-cols-2 gap-3 md:grid-cols-4">
-      <div class="panel"><p class="text-xs uppercase text-gray-500">Payments</p><p class="text-2xl font-bold">{{ r.totals.payments }}</p></div>
-      <div class="panel"><p class="text-xs uppercase text-gray-500">Bills collected</p><p class="text-2xl font-bold">{{ money(r.totals.bill_total) }}</p></div>
-      <div class="panel"><p class="text-xs uppercase text-gray-500">Store fees</p><p class="text-2xl font-bold">{{ money(r.totals.fees) }}</p></div>
-      <div class="panel border-primary/40"><p class="text-xs uppercase text-gray-500">Commission expected</p><p class="text-2xl font-bold text-primary">{{ money(r.totals.commission) }}</p></div>
+      <div class="panel"><p class="text-xs text-gray-500">Payments</p><p class="text-2xl font-bold">{{ r.totals.payments }}</p></div>
+      <div class="panel"><p class="text-xs text-gray-500">Bills collected</p><p class="text-2xl font-bold">{{ money(r.totals.bill_total) }}</p></div>
+      <div class="panel"><p class="text-xs text-gray-500">Store fees</p><p class="text-2xl font-bold">{{ money(r.totals.fees) }}</p></div>
+      <div class="panel border-primary/40"><p class="text-xs text-gray-500">Commission expected</p><p class="text-2xl font-bold text-primary">{{ money(r.totals.commission) }}</p></div>
     </div>
     @if (r.voided_count > 0) {
       <p class="text-sm text-gray-500">{{ r.voided_count }} voided payment{{ r.voided_count === 1 ? '' : 's' }} not counted.</p>
@@ -32,7 +32,7 @@
       <section class="panel">
         <h2 class="panel-title">By carrier</h2>
         <table class="w-full text-left text-sm">
-          <thead class="text-xs uppercase text-gray-500">
+          <thead class="text-xs text-gray-500">
             <tr><th class="py-1">Carrier</th><th class="py-1 text-right">#</th><th class="py-1 text-right">Bills</th><th class="py-1 text-right">Fees</th><th class="py-1 text-right">Commission</th></tr>
           </thead>
           <tbody class="divide-y divide-gray-100">
@@ -54,7 +54,7 @@
       <section class="panel">
         <h2 class="panel-title">By where it was sent</h2>
         <table class="w-full text-left text-sm">
-          <thead class="text-xs uppercase text-gray-500">
+          <thead class="text-xs text-gray-500">
             <tr><th class="py-1">Sent through</th><th class="py-1 text-right">#</th><th class="py-1 text-right">Bills</th><th class="py-1 text-right">Commission</th></tr>
           </thead>
           <tbody class="divide-y divide-gray-100">

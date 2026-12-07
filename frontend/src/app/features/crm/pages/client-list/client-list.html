@@ -1,32 +1,21 @@
-<div class="p-8 w-full max-w-7xl mx-auto h-full flex flex-col">
-  
-  <div class="flex justify-between items-center mb-6">
+<div class="page">
+  <header class="flex flex-wrap items-end justify-between gap-4">
     <div>
-      <h1 class="text-2xl font-bold text-gray-900">Clients</h1>
-      <p class="text-sm text-gray-500 mt-1">Manage your customer relationships</p>
+      <h1 class="page-title">Customers</h1>
+      <p class="page-subtitle">Find a customer to see their repairs, bills and purchases.</p>
     </div>
-    <button class="btn-primary flex items-center gap-2" (click)="openCreateModal()">
-      <lucide-icon name="plus" class="w-4 h-4"></lucide-icon>
-      Add New Client
+    <button type="button" class="btn-primary-action" (click)="openCreateModal()">
+      <lucide-icon name="plus" [size]="20" />Add customer
     </button>
+  </header>
+
+  <div class="relative">
+    <span class="pointer-events-none absolute inset-y-0 left-4 flex items-center text-muted" aria-hidden="true"><lucide-icon name="search" [size]="20" /></span>
+    <input type="search" placeholder="Search by name, phone or email" aria-label="Search customers" class="w-full !pl-12 text-lg"
+           (input)="updateSearch($event)" />
   </div>
 
-  <div class="mb-6 relative shrink-0">
-    <lucide-icon name="search" class="absolute left-2 top-1/2 -translate-y-1/2 text-gray-400 w-5 h-5"></lucide-icon>
-    <input 
-      type="text" 
-      placeholder="Search by name, phone, or email..." 
-      class="w-full pl-10 pr-4 py-3 rounded-lg border border-gray-200 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all shadow-sm"
-      (input)="updateSearch($event)"
-    >
-  </div>
-
-  <div class="flex-1 min-h-0">
-    <app-client-table 
-      [clients]="filteredClients()" 
-      (onEdit)="openEditModal($event)">
-    </app-client-table>
-  </div>
+  <app-client-table [clients]="filteredClients()" (onEdit)="openEditModal($event)" />
 
   <app-client-form-modal *ngIf="showCreateModal()" (close)="closeCreateModal()"></app-client-form-modal>
 

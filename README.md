@@ -42,9 +42,10 @@ Tether is a multi-tenant B2B SaaS application built for independent cell phone r
 - [x] **Stripe Integration** — Checkout sessions, webhook handling, billing portal, and subscription status sync
 - [x] **Feature Gating** — Tier-based module access (`requireFeature`) and entity limits (`requireLimit`) enforced via middleware
 - [x] **Frontend** — Angular SPA with auth guards, feature guards, interceptors, responsive layouts, and Tailwind CSS v4
+- [x] **Redesign** — Light and dark mode, each store's own colors, labeled menu, home dashboard with today's numbers and a 14-day chart, product grid at checkout. See [`docs/DESIGN.md`](docs/DESIGN.md)
 
 ### 🔲 Upcoming
-- [ ] **Frontend White-Labeling** — Subdomain detection, branding API, dynamic Tailwind CSS variables via Angular Signals
+- [ ] **Frontend White-Labeling** — Subdomain detection and logo upload (store colors are done: Settings → Store colors)
 - [ ] **Branding API** — Public `GET /api/tenants/brand?subdomain=` endpoint for unauthenticated branding fetch
 - [ ] **Row-Level Security** — PostgreSQL RLS policies per tenant
 
@@ -438,6 +439,12 @@ one by IMEI/serial (`track_imei`, phones).
 - `PUT /api/settings` (admins) takes `drawer_starting_cash` (the cash to start each day, or before the first
   close when carrying over), `drawer_start_mode` (`fixed` | `carry_over`), `day_close_by` (`anyone` |
   `admins`) and `blind_close` (true/false)
+
+### Home dashboard
+- `GET /api/dashboard` - Today's store money and sales (with the same day last week), bill payments, repairs
+  ready for pickup and late, bills overdue and due soon, low stock, best sellers (30 days), and the last 14 days.
+  Commission this month for admins only. With `blind_close` on, staff get `null` for every money amount.
+- `PUT /api/settings` (admins) also takes `brand_primary`, `brand_accent`, `brand_alert` (`#RRGGBB`): the store's colors
 
 ### Customer reminders (email)
 Bill due soon, bill overdue and repair ready, only to customers who agreed (`clients.email_opt_in`).

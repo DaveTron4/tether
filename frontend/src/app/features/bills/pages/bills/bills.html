@@ -1,8 +1,8 @@
-<div class="mx-auto flex w-full max-w-7xl flex-col gap-5 p-6">
+<div class="page">
   <div class="flex flex-wrap items-center justify-between gap-3">
     <div>
-      <h1 class="text-2xl font-bold text-gray-900">Bill pay</h1>
-      <p class="text-sm text-gray-500">
+      <h1 class="page-title">Bill pay</h1>
+      <p class="page-subtitle">
         Carrier bills paid for customers
         @if (overdueCount() > 0) { · <span class="font-semibold text-red-700">{{ overdueCount() }} overdue</span> }
         @if (missingConfirmation().length > 0) { · <span class="font-semibold text-amber-700">{{ missingConfirmation().length }} missing a confirmation number</span> }
@@ -50,16 +50,16 @@
 
       @if (!search()) {
         <div class="grid grid-cols-2 gap-3 md:grid-cols-4">
-          <div class="panel"><p class="text-xs uppercase text-gray-500">Payments</p><p class="text-2xl font-bold">{{ dayTotals().count }}</p></div>
-          <div class="panel"><p class="text-xs uppercase text-gray-500">Collected</p><p class="text-2xl font-bold">{{ money(dayTotals().collected) }}</p></div>
-          <div class="panel"><p class="text-xs uppercase text-gray-500">Owed to carriers</p><p class="text-2xl font-bold">{{ money(dayTotals().bills) }}</p></div>
-          <div class="panel"><p class="text-xs uppercase text-gray-500">Store fees</p><p class="text-2xl font-bold">{{ money(dayTotals().fees) }}</p></div>
+          <div class="panel"><p class="text-xs text-gray-500">Payments</p><p class="text-2xl font-bold">{{ dayTotals().count }}</p></div>
+          <div class="panel"><p class="text-xs text-gray-500">Collected</p><p class="text-2xl font-bold">{{ money(dayTotals().collected) }}</p></div>
+          <div class="panel"><p class="text-xs text-gray-500">Owed to carriers</p><p class="text-2xl font-bold">{{ money(dayTotals().bills) }}</p></div>
+          <div class="panel"><p class="text-xs text-gray-500">Store fees</p><p class="text-2xl font-bold">{{ money(dayTotals().fees) }}</p></div>
         </div>
       }
 
       <div class="overflow-x-auto rounded-lg border border-gray-200 bg-white">
         <table class="w-full text-left text-sm">
-          <thead class="bg-gray-50 text-xs uppercase text-gray-500">
+          <thead class="bg-gray-50 text-xs text-gray-500">
             <tr>
               <th class="px-3 py-2">#</th>
               <th class="px-3 py-2">Time</th>
@@ -126,7 +126,7 @@
       <p class="text-sm text-gray-600">Saved accounts that are overdue or due soon. Customers who agreed get an email reminder (see <a routerLink="/reminders" class="text-primary hover:underline">Reminders</a>).</p>
       <div class="overflow-x-auto rounded-lg border border-gray-200 bg-white">
         <table class="w-full text-left text-sm">
-          <thead class="bg-gray-50 text-xs uppercase text-gray-500">
+          <thead class="bg-gray-50 text-xs text-gray-500">
             <tr>
               <th class="px-3 py-2">Customer</th>
               <th class="px-3 py-2">Account</th>

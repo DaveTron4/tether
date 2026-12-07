@@ -59,7 +59,7 @@
             <div class="font-semibold text-ink">{{ row.label }}</div>
             <div class="text-sm text-muted">{{ row.help }}</div>
           </div>
-          <input type="text" class="w-28 font-mono uppercase" maxlength="7" [value]="palette()[row.key]"
+          <input type="text" class="w-28 font-mono" maxlength="7" [value]="palette()[row.key]"
                  (change)="setColor(row.key, $any($event.target).value)" [attr.aria-label]="row.label + ' code'" />
         </div>
       }

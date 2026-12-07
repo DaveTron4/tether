@@ -312,10 +312,19 @@
     .page-title { @apply text-[1.75rem] font-bold leading-tight text-ink; }
     .page-subtitle { @apply mt-0.5 text-[0.95rem] text-muted; }
 
+    /* Filter pill (categories, statuses): big, round, Facebook-style */
+    .chip {
+        @apply inline-flex shrink-0 items-center rounded-full bg-surface-3 px-4 text-[0.95rem] font-semibold text-ink-2 whitespace-nowrap hover:bg-line transition-colors;
+        min-height: 2.5rem;
+    }
+    .chip-on { @apply bg-primary-light text-primary-ink hover:bg-primary-light; }
+
     /* ---------- Status ---------- */
     .status-badge {
         @apply inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-bold whitespace-nowrap;
     }
+    /* A plain grey pill (inside a link it would otherwise take the link color) */
+    .status-badge.bg-surface-3 { @apply text-ink-2; }
     /* The highlighter: something needs a person's attention */
     .attention {
         @apply bg-accent text-on-accent;
@@ -329,10 +338,10 @@
 
     /* ---------- Tabs: pill style, easy to hit ---------- */
     .tab-nav {
-        @apply flex flex-row flex-wrap gap-1 rounded-[12px] bg-surface-3 p-1 self-start;
+        @apply flex max-w-full flex-row gap-1 overflow-x-auto rounded-[12px] bg-surface-3 p-1 self-start;
     }
     .tab-button {
-        @apply rounded-[9px] px-4 py-2 text-[0.95rem] font-semibold text-ink-2 transition-colors duration-150 hover:bg-surface/60;
+        @apply shrink-0 whitespace-nowrap rounded-[9px] px-4 py-2 text-[0.95rem] font-semibold text-ink-2 transition-colors duration-150 hover:bg-surface/60;
     }
     .tab-button.active {
         @apply bg-surface text-primary-ink;

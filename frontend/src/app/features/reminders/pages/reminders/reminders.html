@@ -1,8 +1,8 @@
-<div class="mx-auto flex w-full max-w-7xl flex-col gap-5 p-6">
+<div class="page">
   <div class="flex flex-wrap items-center justify-between gap-3">
     <div>
-      <h1 class="text-2xl font-bold text-gray-900">Reminders</h1>
-      <p class="text-sm text-gray-500">Emails to customers when a bill is due or late, and when a repair is ready</p>
+      <h1 class="page-title">Reminders</h1>
+      <p class="page-subtitle">Emails to customers when a bill is due or late, and when a repair is ready</p>
     </div>
     @if (isAdmin() && view() === 'upcoming') {
       <button type="button" class="btn-primary-action" [disabled]="running() || !outlook()?.enabled" (click)="sendNow()">
@@ -127,7 +127,7 @@
 
     <div class="panel overflow-x-auto p-0">
       <table class="w-full text-sm">
-        <thead class="border-b border-gray-200 bg-gray-50 text-xs uppercase text-gray-500">
+        <thead class="border-b border-gray-200 bg-gray-50 text-xs text-gray-500">
           <tr>
             <th class="px-4 py-2 text-left">When</th>
             <th class="px-4 py-2 text-left">Customer</th>

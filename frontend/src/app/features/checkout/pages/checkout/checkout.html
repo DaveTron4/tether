@@ -1,8 +1,8 @@
-<div class="mx-auto flex w-full max-w-7xl flex-col gap-5 p-6">
+<div class="page">
   <div class="flex flex-wrap items-center justify-between gap-3">
     <div>
-      <h1 class="text-2xl font-bold text-gray-900">Checkout</h1>
-      <p class="text-sm text-gray-500">Scan a phone's IMEI or a product barcode. Card payments run on your card terminal.</p>
+      <h1 class="page-title">Checkout</h1>
+      <p class="page-subtitle">Scan a phone's IMEI or a product barcode. Card payments run on your card terminal.</p>
     </div>
     @if (lastSale(); as s) {
       <button type="button" class="btn-outline" (click)="reprintLast()">Reprint receipt #{{ s.receipt_number }}</button>
@@ -91,7 +91,7 @@
 
           <div class="overflow-x-auto rounded-lg border border-gray-200 bg-white">
             <table class="w-full text-left text-sm">
-              <thead class="bg-gray-50 text-xs uppercase text-gray-500">
+              <thead class="bg-gray-50 text-xs text-gray-500">
                 <tr>
                   <th class="px-3 py-2">Item</th>
                   <th class="px-3 py-2 text-center">Qty</th>
@@ -111,10 +111,10 @@
                     <td class="px-3 py-2 text-center">
                       @if (l.kind === 'product') {
                         <div class="inline-flex items-center gap-1">
-                          <button type="button" class="h-7 w-7 rounded border border-gray-300" aria-label="One less" (click)="setQuantity(l, l.quantity - 1)">−</button>
+                          <button type="button" class="h-10 w-10 rounded-[10px] border border-line-strong text-lg font-bold hover:bg-surface-2" aria-label="One less" (click)="setQuantity(l, l.quantity - 1)">−</button>
                           <input type="number" min="1" step="1" class="w-14 py-1 text-center" [attr.aria-label]="'Quantity of ' + l.description"
                                  [value]="l.quantity" (change)="setQuantity(l, +$any($event.target).value)" />
-                          <button type="button" class="h-7 w-7 rounded border border-gray-300" aria-label="One more" (click)="setQuantity(l, l.quantity + 1)">+</button>
+                          <button type="button" class="h-10 w-10 rounded-[10px] border border-line-strong text-lg font-bold hover:bg-surface-2" aria-label="One more" (click)="setQuantity(l, l.quantity + 1)">+</button>
                         </div>
                       } @else { 1 }
                     </td>
@@ -132,19 +132,52 @@
                     </td>
                     <td class="px-3 py-2 text-right font-medium">{{ money((l.priceCents * l.quantity) / 100) }}</td>
                     <td class="px-3 py-2 text-right">
-                      <button type="button" class="text-xl leading-none text-gray-400 hover:text-red-700" [attr.aria-label]="'Remove ' + l.description" (click)="removeLine(l)">&times;</button>
+                      <button type="button" class="h-10 w-10 rounded-full text-2xl leading-none text-gray-500 hover:bg-red-50 hover:text-red-700" [attr.aria-label]="'Remove ' + l.description" (click)="removeLine(l)">&times;</button>
                     </td>
                   </tr>
                 } @empty {
-                  <tr><td colspan="5" class="px-3 py-10 text-center text-gray-500">Scan an item to start a sale.</td></tr>
+                  <tr><td colspan="5" class="px-3 py-10 text-center text-gray-500">Scan an item, or tap a product below, to start a sale.</td></tr>
                 }
               </tbody>
             </table>
           </div>
+
+          <!-- ============ PRODUCTS (for items without a barcode, or to browse) ============ -->
+          <section class="panel" aria-labelledby="grid-title">
+            <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h2 id="grid-title" class="panel-title mb-0">Products</h2>
+              <span class="text-sm text-muted">{{ gridProducts().length }} shown</span>
+            </div>
+            <div class="mb-4 flex gap-2 overflow-x-auto pb-1" role="radiogroup" aria-label="Category">
+              @for (c of gridCategories(); track c) {
+                <button type="button" role="radio" class="chip" [class.chip-on]="gridCategory() === c" [attr.aria-checked]="gridCategory() === c"
+                        (click)="gridCategory.set(c)">{{ c || 'All' }}</button>
+              }
+            </div>
+            <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+              @for (p of gridProducts(); track p.id) {
+                <div class="flex flex-col rounded-[12px] border border-line bg-surface p-3">
+                  <div class="flex items-start justify-between gap-2">
+                    <span class="text-xs font-semibold text-muted">{{ p.category }}</span>
+                    <span class="status-badge border-transparent"
+                          [class.attention]="p.stock_quantity <= 0"
+                          [class.bg-surface-3]="p.stock_quantity > 0">{{ p.stock_quantity <= 0 ? 'Out' : p.stock_quantity + ' left' }}</span>
+                  </div>
+                  <span class="mt-1 line-clamp-2 min-h-[2.75rem] font-semibold leading-snug text-ink">{{ p.name }}</span>
+                  <span class="money mt-1 text-lg font-bold text-ink">{{ money(p.price) }}</span>
+                  <button type="button" class="btn-primary-action mt-2 w-full whitespace-nowrap px-2 text-sm sm:text-[0.95rem]" (click)="pickProduct(p)" [attr.aria-label]="'Add ' + p.name + ' to the sale'">
+                    {{ inCartCount(p) ? 'Add 1 more (' + inCartCount(p) + ')' : (p.track_imei ? 'Pick a phone' : 'Add to sale') }}
+                  </button>
+                </div>
+              } @empty {
+                <p class="col-span-full py-6 text-center text-muted">No products{{ gridCategory() ? ' in ' + gridCategory() : '' }}. Add them in Inventory.</p>
+              }
+            </div>
+          </section>
         </div>
 
-        <!-- ============ CUSTOMER + PAYMENT ============ -->
-        <div class="flex flex-col gap-4">
+        <!-- ============ CUSTOMER + PAYMENT (stays in view while scrolling the products) ============ -->
+        <div class="flex flex-col gap-4 lg:sticky lg:top-4 lg:self-start">
           <div class="panel">
             <h2 class="panel-title">Customer <span class="normal-case tracking-normal text-gray-400">(optional)</span></h2>
             @if (customer(); as c) {
@@ -157,7 +190,7 @@
               </div>
               @if (openRepairs().length > 0) {
                 <div class="mt-3 space-y-2">
-                  <p class="text-xs font-semibold uppercase text-gray-500">Repairs with a balance</p>
+                  <p class="text-xs font-semibold text-gray-500">Repairs with a balance</p>
                   @for (r of openRepairs(); track r.id) {
                     <div class="flex items-center justify-between gap-2 rounded border border-gray-200 px-3 py-2 text-sm">
                       <span>#{{ r.ticket_number }} {{ r.device_label }} <span class="block text-xs text-gray-500">{{ r.status }} · owes {{ money(r.balance) }}</span></span>
@@ -256,11 +289,11 @@
 
       @if (!salesSearch()) {
         <div class="grid grid-cols-2 gap-3 md:grid-cols-4">
-          <div class="panel"><p class="text-xs uppercase text-gray-500">Sales</p><p class="text-2xl font-bold">{{ dayTotals().count }}</p></div>
-          <div class="panel"><p class="text-xs uppercase text-gray-500">Net (after refunds)</p><p class="text-2xl font-bold">{{ money(dayTotals().net / 100) }}</p></div>
-          <div class="panel"><p class="text-xs uppercase text-gray-500">Tax collected</p><p class="text-2xl font-bold">{{ money(dayTotals().tax / 100) }}</p></div>
+          <div class="panel"><p class="text-xs text-gray-500">Sales</p><p class="text-2xl font-bold">{{ dayTotals().count }}</p></div>
+          <div class="panel"><p class="text-xs text-gray-500">Net (after refunds)</p><p class="text-2xl font-bold">{{ money(dayTotals().net / 100) }}</p></div>
+          <div class="panel"><p class="text-xs text-gray-500">Tax collected</p><p class="text-2xl font-bold">{{ money(dayTotals().tax / 100) }}</p></div>
           <div class="panel">
-            <p class="text-xs uppercase text-gray-500">By method</p>
+            <p class="text-xs text-gray-500">By method</p>
             @for (m of dayTotals().byMethod; track m[0]) { <p class="text-sm"><span class="text-gray-600">{{ m[0] }}</span> <span class="float-right font-semibold">{{ money(m[1] / 100) }}</span></p> }
             @empty { <p class="text-sm text-gray-400">—</p> }
           </div>
@@ -269,7 +302,7 @@
 
       <div class="overflow-x-auto rounded-lg border border-gray-200 bg-white">
         <table class="w-full text-left text-sm">
-          <thead class="bg-gray-50 text-xs uppercase text-gray-500">
+          <thead class="bg-gray-50 text-xs text-gray-500">
             <tr>
               <th class="px-3 py-2">#</th>
               <th class="px-3 py-2">Time</th>

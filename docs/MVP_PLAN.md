@@ -34,6 +34,7 @@ selling it to other stores.
 | Tax | Store tax rate; taxable yes/no per product or service (carrier bill payments are usually not taxed) | Store rate, taxable |
 | Receipts | Paper width (58 or 80mm), footer text, logo | 80mm |
 | Modules | Repairs, bill payments, IMEI phones, trade-ins on or off | Trade-ins off, rest on |
+| Look | Main, highlight and warning colors (presets or custom); light/dark is per person | Blue #1E8BF0, lime #DEF01D, red #F0281D |
 | Reminders | On/off; which ones (bill due, overdue, repair ready) and how many days; send hours; reply-to; wording | Off; when on: all three, 2 days before / 1 day after, 9 AM–8 PM |
 
 ## MVP steps
@@ -207,9 +208,22 @@ Done:
 Not yet: text messages (see "After the MVP"), a reminder when a repaired device hasn't been picked up after
 some days, and the email service account itself (set up with the deploy in step 7).
 
+### Redesign (before the pilot) ✅
+- Light and dark mode; store colors in Settings; Atkinson Hyperlegible Next font, 16px text, 44px targets.
+- Labeled sidebar grouped by task (drawer on phones), top bar with search across customers, repairs and products.
+- Home screen: today vs the same day last week, ready for pickup, bills to call about, running low,
+  commission (admins), 14-day chart with a table view, best sellers.
+- Checkout: product grid with category filters next to the order panel. Customers: list rebuilt;
+  "New repair" and "Edit customer" work on the customer page.
+- Design notes: [`DESIGN.md`](DESIGN.md). API checks: `test/api/dashboard.api.mjs`.
+
+Not yet: barcode labels for products without one (approach A: one barcode per case type and phone model),
+then per-design variants; a store logo upload; the app's final name.
+
 ### 7. Deploy and pilot
-- Render or Railway: one web service (backend serving the frontend) + managed Postgres with daily backups.
-- An email service account (e.g. Amazon SES or Postmark) with the sending domain verified (SPF/DKIM), and
+- Hosting: Render (web service + managed Postgres). Email: Resend (free tier is enough for the pilot).
+- One Render web service (backend serving the frontend) + managed Postgres with daily backups.
+- An email service account (Resend, or Postmark) with the sending domain verified (SPF/DKIM), and
   `SMTP_*`, `EMAIL_FROM`, `APP_URL` set.
   Test a restore once. A separate staging environment for trying changes.
 - Run alongside the store's paper system for 1–2 weeks before switching fully.

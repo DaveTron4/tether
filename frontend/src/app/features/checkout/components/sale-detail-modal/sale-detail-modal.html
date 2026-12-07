@@ -28,7 +28,7 @@
 
         <div class="overflow-x-auto rounded-lg border border-gray-200">
           <table class="w-full text-left text-sm">
-            <thead class="bg-gray-50 text-xs uppercase text-gray-500">
+            <thead class="bg-gray-50 text-xs text-gray-500">
               <tr>
                 <th class="px-3 py-2">Item</th>
                 <th class="px-3 py-2 text-center">Qty</th>
@@ -79,7 +79,7 @@
 
         @if (s.refunds.length > 0) {
           <div>
-            <p class="mb-1 text-xs font-semibold uppercase text-gray-500">Refunds</p>
+            <p class="mb-1 text-xs font-semibold text-gray-500">Refunds</p>
             @for (r of s.refunds; track r.id) {
               <p class="text-sm text-gray-700">Receipt #{{ r.receipt_number }} · {{ r.created_at | date: 'MMM d, h:mm a' }} · {{ money(r.total_amount) }} {{ r.payment_method }}@if (r.note) { · {{ r.note }} }</p>
             }

@@ -1,8 +1,9 @@
-import { Component, Input, Output, inject, OnChanges, SimpleChanges, ChangeDetectorRef } from '@angular/core';
+import { Component, Input, inject, OnChanges, SimpleChanges, ChangeDetectorRef, computed, signal } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
 import { CommonModule } from '@angular/common';
 
 // Icons
-import { LucideAngularModule, User, Mail, Phone, Calendar, LUCIDE_ICONS, LucideIconProvider } from 'lucide-angular';
+import { LucideAngularModule, User, Mail, Phone, Calendar, Wrench, ShoppingCart, Pencil, LUCIDE_ICONS, LucideIconProvider } from 'lucide-angular';
 
 // Components
 import { ClientTabs } from '../client-tabs/client-tabs';
@@ -13,17 +14,23 @@ import { ClientSummary } from '../../../../../../shared/models/clientSummary.int
 import { ClientService } from '../../../../../../core/services/client';
 import { ReminderService } from '../../../../../../core/services/reminder';
 import { REMINDER_LABELS, SentReminder } from '../../../../../../shared/models/reminder.interface';
+import { RepairTicketDetail } from '../../../../../../shared/models/repair.interface';
+import { AuthService } from '../../../../../../core/services/auth';
+import { PlanService } from '../../../../../../core/services/plan';
+import { StoreSettingsService } from '../../../../../../core/services/store-settings';
+import { RepairFormModal } from '../../../../../../shared/components/repair-form-modal/repair-form-modal';
+import { ClientEditModal } from '../../../../components/client-edit-modal/client-edit-modal';
+import { money, phone } from '../../../../../../shared/utils/format';
 
 @Component({
   selector: 'app-client-identity-card',
-  imports: [CommonModule, ClientTabs, LucideAngularModule],
+  imports: [CommonModule, RouterLink, ClientTabs, LucideAngularModule, ClientEditModal, RepairFormModal],
   templateUrl: './client-identity-card.html',
-  styleUrl: './client-identity-card.css',
   providers: [
     {
       provide: LUCIDE_ICONS,
       multi: true,
-      useValue: new LucideIconProvider({ User, Mail, Phone, Calendar })
+      useValue: new LucideIconProvider({ User, Mail, Phone, Calendar, Wrench, ShoppingCart, Pencil })
     }
   ]
 })
@@ -33,6 +40,36 @@ export class ClientIdentityCard implements OnChanges {
   private clientService = inject(ClientService);
   private reminderService = inject(ReminderService);
   private cdr = inject(ChangeDetectorRef);
+  private router = inject(Router);
+  private auth = inject(AuthService);
+  private plan = inject(PlanService);
+  private settings = inject(StoreSettingsService);
+
+  money = money;
+  phone = phone;
+  isAdmin = computed(() => ['admin', 'superadmin'].includes(this.auth.currentUser()?.role ?? ''));
+  canRepairs = computed(() => this.plan.canAccess('repairs') && (this.settings.settings()?.enabled_modules?.repairs ?? true));
+  showEdit = signal(false);
+  showRepair = signal(false);
+
+  /** "JD" for John Doe */
+  initials() {
+    const words = (this.client?.full_name ?? '').trim().split(/\s+/).filter(Boolean);
+    if (!words.length) return '?';
+    return (words.length === 1 ? words[0].slice(0, 2) : words[0][0] + words[words.length - 1][0]).toUpperCase();
+  }
+
+  onEdited(updated: Client) {
+    this.client = { ...this.client!, ...updated };
+    this.showEdit.set(false);
+    this.cdr.detectChanges();
+  }
+
+  /** A new repair opens its ticket, ready to print the slip */
+  onRepairCreated(ticket: RepairTicketDetail) {
+    this.showRepair.set(false);
+    this.router.navigate(['/repairs', ticket.id]);
+  }
 
   summary: ClientSummary | null = null;
   loading = false;
