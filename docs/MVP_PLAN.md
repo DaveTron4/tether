@@ -139,9 +139,35 @@ Done:
 
 Not yet: trade-ins (after the MVP), gift cards / split payments (one payment method per sale; ring up two sales to split).
 
-### 5. End-of-day report
+### 5. End-of-day report ✅
 Sales by payment method and cash expected in the drawer, split three ways:
 store revenue · carrier money collected (not the store's) · commission expected.
+
+Done:
+- End of day page (`/end-of-day`, all plans): one business day in the store's time zone, with the day
+  picker for past days.
+  - The split: **store money** (sales after refunds, before tax, plus bill pay fees), **carrier money**
+    (customers' bills collected; not the store's), **commission expected** from the carriers (admins only),
+    and **sales tax** collected, kept apart.
+  - Money by payment method, sales and bill payments side by side (card totals to check against the card
+    terminal's batch).
+  - Sales by kind (phones, products, repair payments), refunds, tax, discounts given; bill payments by
+    carrier with fees and commission; voided payments listed but not counted; a warning for bill payments
+    still missing a confirmation number; totals per employee (admins).
+- Cash drawer: starting cash (a store setting, `drawer_starting_cash`, editable per day) + cash sales + cash
+  bill payments − cash paid out / taken to the safe (needs a note) = expected. Count the drawer (optionally
+  by bills and coins, for US dollars) and see over/short as you type.
+- Closing the day (migration `007_end_of_day.sql`, `day_closes`): saves the count, over/short, who closed it
+  and a snapshot of the day's totals. Anyone on staff can close the day once; only admins can change it
+  after (who changed it is kept). If something on a closed day changes later (e.g. a bill payment is voided),
+  the page says so.
+- History (admins): the last 31 closed days with store money, carrier money, expected vs counted and
+  over/short, plus the starting cash setting.
+- Printable end-of-day report on the receipt printer, with a signature line.
+- API checks: `test/api/endOfDay.api.mjs`, part of `npm run test:api`.
+
+Not yet: logging paid outs during the day (one total with a note at closing for now), a "blind" close where
+staff count before seeing the expected amount, and month/date-range reports (the Pro "reports" module).
 
 ### 6. Reminders and notifications (email first)
 - Bill due soon, bill overdue, repair ready for pickup.

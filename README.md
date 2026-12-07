@@ -69,7 +69,8 @@ tether/
 │   │   ├── 003_repair_workflow.sql
 │   │   ├── 004_bill_payments.sql
 │   │   ├── 005_checkout.sql
-│   │   └── 006_store_tax_default.sql
+│   │   ├── 006_store_tax_default.sql
+│   │   └── 007_end_of_day.sql
 │   └── src/
 │       ├── index.ts
 │       ├── config/
@@ -420,6 +421,15 @@ one by IMEI/serial (`track_imei`, phones).
 - `POST /api/sales/:id/refund` - Refund lines (admins): `{ items: [{ sale_item_id, quantity }], payment_method, reason }`.
   Puts phones and stock back and takes repair payments off the ticket.
 - `PUT /api/settings` also takes `tax_rate` (a fraction, e.g. `0.08`), admins only. New stores start at 0.
+
+### End of day
+- `GET /api/end-of-day?day=YYYY-MM-DD` - The day (default today, store's time zone): store money / carrier
+  money / commission / sales tax, money by payment method, sales and bill payment breakdowns, cash drawer
+  (expected), and the close if there is one. Commission and per-employee totals are only returned to admins.
+- `POST /api/end-of-day/close` - Close the day: `{ day?, counted_cash, opening_cash?, cash_out?, note? }`
+  (a note is required with cash paid out). Staff can close once; admins can change a closed day.
+- `GET /api/end-of-day/history?from=&to=` - Closed days with over/short (admins, last 31 days by default)
+- `PUT /api/settings` takes `drawer_starting_cash` (the cash left in the drawer to start each day), admins only
 
 ### Carrier accounts (a customer's phone line, internet...)
 - `GET /api/subscriptions?client_id=&q=&status=overdue,due_soon` - Accounts with their bill status and next due date
