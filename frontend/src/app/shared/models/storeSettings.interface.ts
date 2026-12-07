@@ -20,6 +20,7 @@ export interface StoreSettings {
   timezone: string;                  // e.g. America/New_York: "today", due dates and reports use it
   bill_receipt_note: string | null;  // printed on bill payment receipts
   bill_due_soon_days: number;        // how many days before the due date an account shows as "due soon"
+  drawer_starting_cash: string;      // cash left in the drawer to start each day
   updated_at: string;
   store: StoreProfile;
 }

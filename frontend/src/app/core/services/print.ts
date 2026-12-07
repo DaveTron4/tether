@@ -19,6 +19,10 @@ export class PrintService {
     this.printUrl(`/print/sales/${saleId}?autoprint=1`);
   }
 
+  printEndOfDay(day: string) {
+    this.printUrl(`/print/end-of-day/${day}?autoprint=1`);
+  }
+
   private printUrl(url: string) {
     // Only one print frame at a time: drop the previous one
     if (this.frame) this.frame.parentNode?.removeChild(this.frame);

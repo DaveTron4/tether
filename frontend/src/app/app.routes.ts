@@ -34,6 +34,11 @@ export const routes: Routes = [
         canActivate: [authGuard],
     },
     {
+        path: 'print/end-of-day/:day',
+        loadComponent: () => import('./features/end-of-day/pages/end-of-day-print/end-of-day-print').then((m) => m.EndOfDayPrint),
+        canActivate: [authGuard],
+    },
+    {
         path: 'print/bill-payments/:id',
         loadComponent: () => import('./features/bills/pages/bill-receipt-print/bill-receipt-print').then((m) => m.BillReceiptPrint),
         canActivate: [authGuard],
@@ -69,6 +74,10 @@ export const routes: Routes = [
                 path: 'checkout',
                 loadComponent: () => import('./features/checkout/pages/checkout/checkout').then((m) => m.Checkout),
                 canActivate: [featureGuard('sales')],
+            },
+            {
+                path: 'end-of-day',
+                loadComponent: () => import('./features/end-of-day/pages/end-of-day/end-of-day').then((m) => m.EndOfDay),
             },
             {
                 path: 'inventory',

@@ -6,7 +6,7 @@ import { AuthService } from '../../../core/services/auth';
 import { PlanService } from '../../../core/services/plan';
 import { StoreSettingsService } from '../../../core/services/store-settings';
 
-import  { LucideAngularModule, Home, Users, Box, Wrench, UserPlus, Receipt, ShoppingCart, Package, LUCIDE_ICONS, LucideIconProvider } from 'lucide-angular';
+import  { LucideAngularModule, Home, Users, Box, Wrench, UserPlus, Receipt, ShoppingCart, Package, Calculator, LUCIDE_ICONS, LucideIconProvider } from 'lucide-angular';
 @Component({
   selector: 'app-sidebar',
   imports: [ RouterLink, 
@@ -19,7 +19,7 @@ import  { LucideAngularModule, Home, Users, Box, Wrench, UserPlus, Receipt, Shop
     {
       provide: LUCIDE_ICONS,
       multi: true,
-      useValue: new LucideIconProvider({ Home, Users, Box, Wrench, UserPlus, Receipt, ShoppingCart, Package })
+      useValue: new LucideIconProvider({ Home, Users, Box, Wrench, UserPlus, Receipt, ShoppingCart, Package, Calculator })
     }
   ]
 })

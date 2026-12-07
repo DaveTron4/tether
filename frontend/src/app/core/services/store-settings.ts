@@ -31,7 +31,7 @@ export class StoreSettingsService {
   }
 
   /** tax_rate is a fraction (0.08 for 8%) */
-  update(changes: Partial<Omit<StoreSettings, 'store' | 'updated_at'>> & { store?: Partial<StoreSettings['store']>; tax_rate?: number }) {
+  update(changes: Partial<Omit<StoreSettings, 'store' | 'updated_at' | 'drawer_starting_cash'>> & { store?: Partial<StoreSettings['store']>; tax_rate?: number; drawer_starting_cash?: number }) {
     return this.http.put<StoreSettings>(this.apiUrl, changes).pipe(tap((s) => this.settings.set(s)));
   }
 

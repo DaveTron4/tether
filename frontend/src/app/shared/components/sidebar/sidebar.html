@@ -22,6 +22,12 @@
             </a>
         </li>
         <li class="sidebar-item">
+            <a routerLink="/end-of-day" class="sidebar-btn" title="End of day">
+                <lucide-icon name="calculator" class="sidebar-icon" aria-hidden="true"></lucide-icon>
+                <span class="sidebar-label" [class.visible]="expanded">End of day</span>
+            </a>
+        </li>
+        <li class="sidebar-item">
             <a routerLink="/inventory" class="sidebar-btn" title="Inventory">
                 <lucide-icon name="package" class="sidebar-icon" aria-hidden="true"></lucide-icon>
                 <span class="sidebar-label" [class.visible]="expanded">Inventory</span>
