@@ -26,18 +26,25 @@ export class PlanService {
    * Call this once after login (e.g., in MainLayout or app init).
    */
   loadPlan() {
+    // Already loaded or on its way: route guards and the layout can both ask without a second request
+    if (this._loaded() || this.loading) return;
+    this.loading = true;
     this.stripeService.getSubscriptionStatus().subscribe({
       next: (res) => {
         this._tier.set(res.subscription_tier);
         this._features.set(res.features);
+        this.loading = false;
         this._loaded.set(true);
       },
       error: (err) => {
         console.error('Failed to load plan features:', err);
+        this.loading = false;
         this._loaded.set(true);
       },
     });
   }
+
+  private loading = false;
 
   /**
    * Check if the current plan includes a specific module.
@@ -53,5 +60,6 @@ export class PlanService {
     this._tier.set('starter');
     this._features.set(null);
     this._loaded.set(false);
+    this.loading = false;
   }
 }
