@@ -70,8 +70,7 @@ Done:
 - Payments go through the shared sale service (`services/sale.service.ts`), which step 4 (checkout) reuses.
 - API checks: `npm run test:api` against a dev server on a freshly reset database.
 
-Still open: the Inventory page is a placeholder, so parts have to be added through the API/seed for now
-(covered in step 4).
+The Inventory page came with step 4.
 
 ### 3. Carrier bill payments ✅
 - Carriers per store, with commission settings (step 1 defaults).
@@ -101,12 +100,43 @@ Done:
 - Customer page: accounts with status, "Pay bill", recent bill payments.
 - Only admins add carriers; staff pick from the list (accounts can't create carriers from a typed name).
 
-### 4. Checkout (POS)
+### 4. Checkout (POS) ✅
 - Cart with barcode scanning (scanners type into the search box like a keyboard).
 - **Phones tracked by IMEI**: a `product_units` table, one row per phone (IMEI unique per store, condition,
   carrier lock, cost, status). Scanning an IMEI sells that exact phone and adds it to the customer's devices.
 - Repair balances, tax per line, payment method from the store's list.
 - Receipts sized to the store's paper width; void/refund that puts stock back.
+
+Done:
+- Migration `005_checkout.sql`: products gain `track_imei`, `is_taxable`, `is_active` (archive instead of
+  delete; barcodes are unique per store, they were unique across all stores before); `product_units` (one
+  row per phone: IMEI or serial, condition, carrier lock, color, storage, its own cost and price, status in
+  stock / sold / removed); sales gain a receipt number per store, subtotal, tax, a note and a link to the
+  sale they refund; sale lines keep a description, the IMEI sold, the shelf price (to show discounts), their
+  tax and how much of them was refunded.
+- IMEIs are checked when typed or scanned: 15-digit IMEIs must pass the check digit (catches typos);
+  serials and MEIDs are accepted as-is (`utils/imei.ts`, unit tested).
+- Checkout page (`/checkout`, where staff land after login): one scan box for IMEIs, barcodes and product
+  names. Scanning a phone's IMEI adds that phone; scanning the box barcode of a phone model asks which
+  phone; a sold or unknown code says so ("already sold on receipt #12"). Price can be changed per line
+  (discounts show on the receipt), quantity for counted items. Optional customer: shows their repairs with
+  a balance to pay in the same sale, and a phone they buy is saved to their devices. Tax per taxable line
+  at the store's rate (repair payments are not taxed). Cash received, quick amounts and change due.
+  The receipt prints automatically (can be turned off per device).
+- Sales tab: the day's sales with totals by payment method and tax, search all sales by receipt #, IMEI,
+  customer, phone or item. Receipt detail, reprint, and refunds (admins): pick lines and quantities, the
+  refund method and a reason. A refund is its own receipt (negative amounts) linked to the original;
+  phones and products go back in stock and repair payments come off the ticket.
+- Setup tab (admins): the sales tax rate.
+- Inventory page (`/inventory`): products with search, category and low-stock filters; add/edit/archive,
+  "received more" / "counted the shelf" for counted items, and for phones: receive by scanning IMEIs (one
+  per line, details apply to the batch; nothing is saved if one IMEI is wrong), list in stock / sold /
+  removed, and take a phone out of stock with a reason. Costs are only shown to admins.
+- Phones tracked by IMEI can't be used up as repair parts (their stock is their units).
+- API checks: `test/api/checkout.api.mjs`, part of `npm run test:api`.
+
+Not yet: trade-ins (after the MVP), discounts limited to admins (all staff can change a price for now),
+gift cards / split payments (one payment method per sale; ring up two sales to split).
 
 ### 5. End-of-day report
 Sales by payment method and cash expected in the drawer, split three ways:
@@ -125,8 +155,8 @@ store revenue · carrier money collected (not the store's) · commission expecte
 - Spend a day at the counter watching staff use it.
 
 ## Also needed before the pilot
-- **Inventory screen**: the backend exists, but the page is still a placeholder.
-- A handful of backend tests on money paths (checkout, repair payments, bill payments).
+- Backend API checks cover the money paths (checkout, refunds, repair payments, bill payments); add
+  them to CI so they run on every push.
 - Error tracking (e.g. Sentry free tier).
 
 ## After the MVP

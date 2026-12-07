@@ -67,7 +67,8 @@ tether/
 │   │   ├── 001_initial_schema.sql
 │   │   ├── 002_mvp_foundation.sql
 │   │   ├── 003_repair_workflow.sql
-│   │   └── 004_bill_payments.sql
+│   │   ├── 004_bill_payments.sql
+│   │   └── 005_checkout.sql
 │   └── src/
 │       ├── index.ts
 │       ├── config/
@@ -379,12 +380,21 @@ All data endpoints (except login and health) require a valid JWT token via `Auth
 - `PUT /api/clients/:id` - Update client
 - `DELETE /api/clients/:id` - Delete client
 
-### Products
-- `GET /api/products` - Get all products
-- `GET /api/products/:id` - Get product by ID
-- `POST /api/products` - Create new product *(enforces product limit)*
-- `PUT /api/products/:id` - Update product
-- `DELETE /api/products/:id` - Delete product
+### Products (inventory)
+Everyone can look things up; changes are admin-only. Products are counted (cases, parts) or tracked one by
+one by IMEI/serial (`track_imei`, phones).
+- `GET /api/products` - Products (`?q=` name/barcode, `?category=`, `?low_stock=true`, `?include_inactive=true`)
+- `GET /api/products/lookup?code=` - What a scanned code is: a phone in stock (`unit`), a sold or removed
+  phone (with a message), a phone model's box barcode (`product_units`), a product, or `not_found`
+- `GET /api/products/:id` - One product
+- `POST /api/products` - Add a product *(enforces product limit; barcode unique per store)*
+- `PUT /api/products/:id` - Edit (not stock)
+- `DELETE /api/products/:id` - Archive (hidden from lists and checkout; old sales keep it)
+- `POST /api/products/:id/stock` - Counted products: `{ add }` a delivery or `{ set_quantity }` after a count
+- `GET /api/products/:id/units?status=in_stock|sold|removed` - The phones of an IMEI product
+- `POST /api/products/:id/units` - Receive phones: `{ imeis: [], condition, carrier_lock, color, storage, cost, price }`
+- `PUT /api/products/units/:unitId` - Edit a phone's details
+- `POST /api/products/units/:unitId/remove` - Take a phone out of stock `{ reason }`
 
 ### Repairs *(Pro+ only)*
 - `GET /api/repairs` - List tickets (`?status=`, `?active=true`, `?client_id=`, `?q=` search)
@@ -398,10 +408,16 @@ All data endpoints (except login and health) require a valid JWT token via `Auth
 - `POST /api/repairs/:id/refunds` - Refund a payment (admins)
 - `POST /api/repairs/:id/pickup` - Final payment and mark picked up
 
-### Sales
-- `GET /api/sales` - Get all sales
-- `GET /api/sales/:id` - Get sale with items (receipt)
-- `POST /api/sales` - Create sale (transactional checkout)
+### Sales (checkout)
+- `POST /api/sales` - Checkout: `{ client_id?, payment_method, note?, items }` where each item is
+  `{ product_id, quantity, price? }`, `{ product_unit_id, price? }` (a phone by IMEI) or
+  `{ repair_ticket_id, amount }`. Tax is added per taxable line at the store's rate; all or nothing.
+- `GET /api/sales` - Sales (`?from=&to=` days in the store's time zone, `?q=` receipt #, IMEI, customer,
+  phone or item, `?client_id=`)
+- `GET /api/sales/:id` - Receipt with lines (IMEIs) and its refunds
+- `POST /api/sales/:id/refund` - Refund lines (admins): `{ items: [{ sale_item_id, quantity }], payment_method, reason }`.
+  Puts phones and stock back and takes repair payments off the ticket.
+- `PUT /api/settings` also takes `tax_rate` (a fraction, e.g. `0.08`), admins only
 
 ### Carrier accounts (a customer's phone line, internet...)
 - `GET /api/subscriptions?client_id=&q=&status=overdue,due_soon` - Accounts with their bill status and next due date
