@@ -227,6 +227,29 @@ const seedProductsTable = async () => {
         '{"compatibility": "iPhone 13", "type": "Screen"}'
     ]);
 
+    // 5. Phones sold by IMEI: each phone is a unit with its own IMEI, condition and carrier lock
+    const phoneRes = await pool.query(`
+        INSERT INTO products
+        (tenant_id, name, barcode, category, price, cost, stock_quantity, min_stock_level, track_imei, properties)
+        VALUES
+            ($1, 'Samsung Galaxy A15 5G 64GB', '887276123456', 'Phone', 179.99, 120.00, 0, 2, TRUE, '{"brand": "Samsung"}'),
+            ($1, 'iPhone 12 64GB', 'PH-IP12-64', 'Phone', 299.00, 210.00, 0, 1, TRUE, '{"brand": "Apple"}')
+        RETURNING id, name
+    `, [tenantId]);
+    const [galaxy, iphone] = phoneRes.rows;
+    await pool.query(`
+        INSERT INTO product_units (tenant_id, product_id, imei, condition, carrier_lock, color, cost, price) VALUES
+            ($1, $2, '351234567890124', 'New', 'Unlocked', 'Black', 120.00, NULL),
+            ($1, $2, '351234567890132', 'New', 'Unlocked', 'Blue', 120.00, NULL),
+            ($1, $2, '355555000011118', 'Like new', 'Metro by T-Mobile', 'Black', 95.00, 149.99),
+            ($1, $3, '359876543210983', 'Refurbished', 'Unlocked', 'White', 210.00, NULL)
+    `, [tenantId, galaxy.id, iphone.id]);
+    await pool.query(`
+        UPDATE products p SET stock_quantity =
+            (SELECT COUNT(*) FROM product_units u WHERE u.product_id = p.id AND u.status = 'in_stock')
+        WHERE p.track_imei AND p.tenant_id = $1
+    `, [tenantId]);
+
     console.log("🌱 Products seeded");
 };
 
@@ -256,12 +279,14 @@ const seedSalesTables = async () => {
         return;
     }
 
+    // $15.00 + 8% tax
     const saleRes = await pool.query(
-        `INSERT INTO sales (tenant_id, user_id, client_id, total_amount, payment_method)
-         VALUES ($1, $2, $3, $4, $5)
+        `INSERT INTO sales (tenant_id, user_id, client_id, receipt_number, subtotal, tax_amount, total_amount, payment_method)
+         VALUES ($1, $2, $3, 1, $4, 1.20, $4 + 1.20, $5)
          RETURNING id`,
         [tenantId, userId, clientId, productPrice, 'Cash']
     );
+    await pool.query('UPDATE store_settings SET next_sale_receipt_number = 2 WHERE tenant_id = $1', [tenantId]);
 
     const saleId = saleRes.rows[0]?.id;
     if (!saleId) {
@@ -270,8 +295,8 @@ const seedSalesTables = async () => {
     }
 
     await pool.query(
-        `INSERT INTO sale_items (tenant_id, sale_id, product_id, quantity, price_at_sale)
-         VALUES ($1, $2, $3, $4, $5)`,
+        `INSERT INTO sale_items (tenant_id, sale_id, product_id, description, quantity, price_at_sale, list_price, tax_amount)
+         VALUES ($1, $2, $3, 'Wallet Case (iPhone 15)', $4, $5, $5, 1.20)`,
         [tenantId, saleId, productId, 1, productPrice]
     );
 
