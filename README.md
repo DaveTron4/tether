@@ -65,7 +65,8 @@ tether/
 │   ├── tsconfig.json
 │   ├── migrations/              # The database schema, as numbered .sql files
 │   │   ├── 001_initial_schema.sql
-│   │   └── 002_mvp_foundation.sql
+│   │   ├── 002_mvp_foundation.sql
+│   │   └── 003_repair_workflow.sql
 │   └── src/
 │       ├── index.ts
 │       ├── config/
@@ -385,11 +386,16 @@ All data endpoints (except login and health) require a valid JWT token via `Auth
 - `DELETE /api/products/:id` - Delete product
 
 ### Repairs *(Pro+ only)*
-- `GET /api/repairs` - Get all repair tickets
-- `GET /api/repairs/:id` - Get repair by ID
-- `GET /api/repairs?client_id=` - Get repairs by client
-- `POST /api/repairs` - Create repair ticket
-- `PUT /api/repairs/:id` - Update repair ticket
+- `GET /api/repairs` - List tickets (`?status=`, `?active=true`, `?client_id=`, `?q=` search)
+- `GET /api/repairs/technicians` - Staff who can be assigned
+- `GET /api/repairs/:id` - Ticket with parts, payments and history
+- `POST /api/repairs` - Check in a repair (existing or new customer/device, optional deposit)
+- `PUT /api/repairs/:id` - Edit details, price, technician, ready-by date
+- `POST /api/repairs/:id/status` - Change status (pickup has its own endpoint)
+- `POST /api/repairs/:id/parts` / `DELETE /api/repairs/:id/parts/:partId` - Use or return a part (updates stock)
+- `POST /api/repairs/:id/payments` - Take a payment
+- `POST /api/repairs/:id/refunds` - Refund a payment (admins)
+- `POST /api/repairs/:id/pickup` - Final payment and mark picked up
 
 ### Sales
 - `GET /api/sales` - Get all sales
@@ -515,7 +521,7 @@ npm test         # Run tests
 ## 🗃️ Database Changes (Migrations)
 
 The schema lives only in `backend/migrations/` as numbered `.sql` files. To change it, add a new file
-(e.g. `003_bill_payments.sql`) and run `npm run db:migrate`. Never edit a migration that has already run
+(e.g. `004_bill_payments.sql`) and run `npm run db:migrate`. Never edit a migration that has already run
 on a real database: once a store has live data, the database can't be wiped and rebuilt.
 
 ## 🏪 Creating a Store Without Stripe

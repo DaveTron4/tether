@@ -48,9 +48,30 @@ selling it to other stores.
 - `store_settings` table and `GET/PUT /api/settings`.
 - The backend serves the built frontend (one service, one domain).
 
-### 2. Repair tickets end to end
+### 2. Repair tickets end to end ✅
 Intake (customer, device, problem, passcode, estimate, deposit) → status board → parts used come out of
 inventory → printed claim slip → pay and mark picked up. "Ready for pickup" notification (step 6).
+
+Done:
+- Migration `003_repair_workflow.sql`: per-store ticket numbers (#1, #2, …), condition notes, internal notes,
+  ready-by date, technician, picked-up time, the status list below, and a `repair_ticket_events` history.
+- Statuses: Checked in → In progress → Waiting for parts → Ready for pickup → Picked up (or Cancelled).
+  Pickup is its own action so it can take the final payment. A ticket can't be cancelled while money is
+  paid on it (refund first), and a picked-up ticket is locked.
+- Intake in one screen: find a customer by name/phone or add one, pick or add a device (passcode stored
+  encrypted, never printed), problem, condition, quote, ready-by, technician, optional deposit.
+- Board ("In the shop") with overdue tickets in red; "All tickets" list with search by ticket number, name,
+  phone, model, IMEI or problem.
+- Ticket page: status buttons, parts by scanning a barcode or searching (stock goes down, comes back when
+  removed), payments, refunds (admins), pickup with "leave a balance" option, history, job cost/profit
+  (admins).
+- Claim slip + device tag printed on the store's receipt width (58/80mm), with the store's repair terms
+  (editable in settings, `repair_terms`).
+- Payments go through the shared sale service (`services/sale.service.ts`), which step 4 (checkout) reuses.
+- API checks: `npm run test:api` against a dev server on a freshly reset database.
+
+Still open: the Inventory page is a placeholder, so parts have to be added through the API/seed for now
+(covered in step 4).
 
 ### 3. Carrier bill payments
 - Carriers per store, with commission settings (step 1 defaults).
