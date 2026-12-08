@@ -3,9 +3,12 @@ import type { Request, Response, NextFunction } from 'express';
 import type { AuthRequest } from '../models/authRequest.interface.js';
 import jwt from 'jsonwebtoken';
 import crypto from 'node:crypto';
+import { pool } from '../config/database.js';
 
 // The Token Verifier
-export const verifyToken = (req: AuthRequest, res: Response, next: NextFunction) => {
+// Checks the token's signature, then that the login still works: it hasn't been turned off, and the
+// password hasn't changed since the token was issued (a reset logs out every other device).
+export const verifyToken = async (req: AuthRequest, res: Response, next: NextFunction) => {
   const rawAuthHeader = (req.get && req.get('authorization')) || req.headers['authorization'];
   const authHeader = typeof rawAuthHeader === 'string' ? rawAuthHeader : Array.isArray(rawAuthHeader) ? rawAuthHeader[0] : undefined;
   const token = authHeader?.split(' ')[1];
@@ -14,19 +17,39 @@ export const verifyToken = (req: AuthRequest, res: Response, next: NextFunction)
     return res.status(401).json({ error: 'Access denied. No token provided.' });
   }
 
+  const JWT_SECRET = process.env.JWT_SECRET;
+  if (!JWT_SECRET) return res.status(500).json({ error: 'Server misconfigured: JWT secret missing' });
+
+  let decoded: any;
   try {
-    const JWT_SECRET = process.env.JWT_SECRET;
-    if (!JWT_SECRET) return res.status(500).json({ error: 'Server misconfigured: JWT secret missing' });
-    
-    const decoded = jwt.verify(token, JWT_SECRET) as any;
-    req.user = decoded;
-    next(); 
+    decoded = jwt.verify(token, JWT_SECRET);
   } catch (err: any) {
     if (err?.name === 'TokenExpiredError') {
       return res.status(401).json({ error: 'Token expired. Please log in again.' });
     }
-    res.status(403).json({ error: 'Invalid token.' });
+    return res.status(403).json({ error: 'Invalid token.' });
   }
+
+  try {
+    const r = await pool.query(
+      'SELECT password_changed_at, disabled_at FROM users WHERE id = $1 AND tenant_id = $2',
+      [decoded.id, decoded.tenant_id]
+    );
+    const user = r.rows[0];
+    if (!user) return res.status(401).json({ error: 'This login no longer exists.' });
+    if (user.disabled_at) return res.status(401).json({ error: 'This login has been turned off.' });
+    // at: when the token was issued in milliseconds (older tokens only have iat, in seconds)
+    const issuedAt = typeof decoded.at === 'number' ? decoded.at : decoded.iat * 1000;
+    if (user.password_changed_at && issuedAt < new Date(user.password_changed_at).getTime()) {
+      return res.status(401).json({ error: 'Your password was changed. Please log in again.' });
+    }
+  } catch (err) {
+    console.error('Login check failed:', err);
+    return res.status(500).json({ error: 'Internal Server Error' });
+  }
+
+  req.user = decoded;
+  next();
 };
 
 // The Admin Check

@@ -1,39 +1,69 @@
-<div class="p-8 w-full max-w-7xl mx-auto h-full flex flex-col">
-  
-  <div class="flex justify-between items-center mb-6">
+<div class="page max-w-5xl">
+  <header class="flex flex-wrap items-end justify-between gap-3">
     <div>
       <h1 class="page-title">Employees</h1>
-      <p class="text-sm text-gray-500 mt-1">Manage your team members</p>
+      <p class="page-subtitle">Everyone who can log in to the store. Tap someone to change their login.</p>
     </div>
-    <button class="btn-primary flex items-center gap-2" (click)="openCreateModal()">
-      <lucide-icon name="plus" class="w-4 h-4"></lucide-icon>
-      Add Employee
-    </button>
+    <button type="button" class="btn-primary-action" (click)="showCreateModal.set(true)">Add employee</button>
+  </header>
+
+  @if (notice()) { <div class="alert-success" role="status">{{ notice() }}</div> }
+  @if (loadError()) { <div class="alert-error" role="alert">{{ loadError() }}</div> }
+
+  <label class="field">
+    <span class="sr-only">Search employees</span>
+    <input type="search" placeholder="Search by name, username or email" [value]="searchQuery()" (input)="searchQuery.set($any($event.target).value)" />
+  </label>
+
+  <div class="panel overflow-hidden p-0">
+    <div class="hidden grid-cols-[minmax(0,2fr)_minmax(0,2fr)_minmax(0,1fr)] gap-4 border-b border-line bg-surface-2 px-5 py-2.5 text-xs font-semibold text-muted md:grid">
+      <span>Name</span><span>Username and email</span><span>Role</span>
+    </div>
+    <ul>
+      @for (emp of filteredEmployees(); track emp.id) {
+        <li class="border-t border-line first:border-t-0">
+          <button type="button" (click)="editing.set(emp)" [class.opacity-70]="emp.disabled_at"
+                  class="grid w-full grid-cols-1 items-center gap-1 px-5 py-3.5 text-left text-ink hover:bg-surface-2 md:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_minmax(0,1fr)] md:gap-4">
+            <span class="flex min-w-0 items-center gap-3">
+              <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary-light text-sm font-bold text-primary-ink" aria-hidden="true">{{ initials(emp) }}</span>
+              <span class="min-w-0">
+                <span class="block truncate font-semibold">
+                  {{ emp.full_name || emp.username }}
+                  @if (emp.id === myId()) { <span class="font-normal text-muted">(you)</span> }
+                </span>
+                <span class="block truncate text-sm text-muted md:hidden">{{ emp.username }} · {{ roleLabel(emp.role) }}</span>
+                @if (isSuperAdmin() && emp.tenant_name) { <span class="block truncate text-sm text-muted">{{ emp.tenant_name }}</span> }
+              </span>
+            </span>
+            <span class="hidden min-w-0 md:block">
+              <span class="block truncate">{{ emp.username }}</span>
+              <span class="block truncate text-sm text-muted">{{ emp.email || 'No email' }}</span>
+            </span>
+            <span class="flex flex-wrap items-center gap-2">
+              <span class="hidden md:inline">{{ roleLabel(emp.role) }}</span>
+              @if (emp.disabled_at) {
+                <span class="status-badge border-transparent bg-surface-3">Login off since {{ emp.disabled_at | date: 'MMM d' }}</span>
+              } @else if (!emp.email) {
+                <span class="text-sm text-muted md:hidden">No email</span>
+              }
+            </span>
+          </button>
+        </li>
+      } @empty {
+        <li class="px-5 py-10 text-center text-muted">{{ loading() ? 'Loading…' : 'No one matches that search.' }}</li>
+      }
+    </ul>
   </div>
 
-  <div class="mb-6 relative shrink-0">
-    <lucide-icon name="search" class="absolute left-2 top-1/2 -translate-y-1/2 text-gray-400 w-5 h-5"></lucide-icon>
-    <input 
-      type="text" 
-      placeholder="Search by name, username, email, or role..." 
-      class="w-full pl-10 pr-4 py-3 rounded-lg border border-gray-200 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all shadow-sm"
-      (input)="updateSearch($event)"
-    >
-  </div>
-
-  <div class="flex-1 min-h-0">
-    <app-employee-table 
-      [employees]="filteredEmployees()"
-      [showTenant]="isSuperAdmin()">
-    </app-employee-table>
-  </div>
+  <p class="text-sm text-muted">
+    Someone forgot their password? If they have an email, they can use "Forgot your password?" on the login page.
+    If not, tap their name and set a new one. To change your own password, go to <a routerLink="/account" class="font-semibold">My account</a>.
+  </p>
 
   @if (showCreateModal()) {
-    <app-employee-form-modal 
-      [isSuperAdmin]="isSuperAdmin()" 
-      (close)="closeCreateModal()" 
-      (created)="onEmployeeCreated()">
-    </app-employee-form-modal>
+    <app-employee-form-modal [isSuperAdmin]="isSuperAdmin()" (close)="showCreateModal.set(false)" (created)="onCreated($event)" />
   }
-
+  @if (editing(); as emp) {
+    <app-employee-edit-modal [employee]="emp" [isSelf]="emp.id === myId()" (close)="editing.set(null)" (changed)="onChanged($event)" />
+  }
 </div>

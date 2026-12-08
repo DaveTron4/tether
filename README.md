@@ -42,6 +42,8 @@ Tether is a multi-tenant B2B SaaS application built for independent cell phone r
 - [x] **Stripe Integration** — Checkout sessions, webhook handling, billing portal, and subscription status sync
 - [x] **Feature Gating** — Tier-based module access (`requireFeature`) and entity limits (`requireLimit`) enforced via middleware
 - [x] **Frontend** — Angular SPA with auth guards, feature guards, interceptors, responsive layouts, and Tailwind CSS v4
+- [x] **Passwords** — "Forgot your password?" by email, My account (change password and email), admins set
+  passwords and turn logins off, every change logs out other devices
 - [x] **Redesign** — Light and dark mode, each store's own colors, labeled menu, home dashboard with today's numbers and a 14-day chart, product grid at checkout. See [`docs/DESIGN.md`](docs/DESIGN.md)
 
 ### 🔲 Upcoming
@@ -236,6 +238,9 @@ Usernames are only unique within a store. The login page remembers the Store ID 
 2. **Admin** logs in and registers employees for their tenant (protected by `verifyToken` + `isAdmin` middleware)
 3. **Employees** log in and work within their tenant's data (protected by `verifyToken` middleware)
 4. No public registration — accounts are created by authorized users only
+5. **Forgot password:** "Forgot your password?" on the login page emails a link to the login's email. No email on
+   file: an admin sets a new password under Employees. The only admin is locked out: run
+   `npm run user:reset-password -- --store-id ... --username ...` (on Render: `user:reset-password:prod` in the Shell)
 
 ## 💳 Stripe Integration & Subscription Tiers
 
@@ -367,8 +372,25 @@ steps: [`docs/DEPLOY.md`](docs/DEPLOY.md).
 All data endpoints (except login and health) require a valid JWT token via `Authorization: Bearer <token>` header. All data is scoped to the authenticated user's `tenant_id`.
 
 ### Auth
-- `POST /api/auth/login` - User login (returns JWT)
-- `POST /api/auth/register` - Register employee (Admin only, enforces employee limit)
+- `POST /api/auth/login` - User login (returns JWT). A turned-off login gets 403 (only after the right password)
+- `POST /api/auth/register` - Add a login (admins: `{ username, password, full_name, email?, role: employee | admin }`;
+  enforces the plan's employee limit)
+- `POST /api/auth/forgot-password` - `{ store_id, login }` (username or email). Emails a reset link that works once,
+  for 1 hour. Always answers `{ ok: true }`, so it doesn't reveal which logins exist
+- `POST /api/auth/reset-password/check` - `{ token }`: which store and login a link is for
+- `POST /api/auth/reset-password` - `{ token, password }`
+- `GET /api/auth/me` - My login. `POST /api/auth/change-password` `{ current_password, new_password }` returns a
+  fresh token. `PUT /api/auth/me/email` `{ email, current_password }`
+
+Passwords are at least 8 characters. Any password change (reset, change, or set by an admin) logs that person out
+on every other device: tokens issued before `users.password_changed_at` are refused.
+
+### Users (logins; admins)
+- `GET /api/users` - The store's logins (turned-off ones last, with `disabled_at`)
+- `PUT /api/users/:id` - `{ full_name, email, role }`. Admins can't change their own role
+- `POST /api/users/:id/password` - `{ password }`: set a new password for someone who forgot theirs
+- `POST /api/users/:id/disable` and `/enable` - Turn a login off (they left) or back on. History stays.
+  A store always keeps at least one admin who can log in
 
 ### Stripe
 - `POST /api/stripe/checkout` - Create Stripe Checkout session (public)
@@ -510,9 +532,15 @@ The server checks every few minutes and sends inside each store's send hours; ea
 ```sql
 - id (SERIAL PRIMARY KEY)
 - tenant_id (UUID, FK → tenants)
-- username (UNIQUE), full_name, email (UNIQUE)
+- username, email (each UNIQUE per store), full_name
 - password_hash, role ('admin' | 'employee')
+- password_changed_at (logins issued before it are refused), disabled_at (login turned off)
 - created_at
+```
+
+### Password reset tokens
+```sql
+- user_id, tenant_id, token_hash (SHA-256 of the emailed token), expires_at (1 hour), used_at
 ```
 
 ### Clients Table

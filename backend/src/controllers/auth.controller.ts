@@ -1,8 +1,14 @@
 import type { Request, Response } from 'express';
 import { pool } from '../config/database.js';
 import bcrypt from 'bcrypt';
-import jwt from 'jsonwebtoken';
-import type { AuthRequest } from '../models/authRequest.interface.js';
+import { signLoginToken } from '../utils/loginToken.js';
+import { inPublicTransaction, inTransaction } from '../utils/transaction.js';
+import {
+    changeOwnPassword, checkResetToken, createUser, getMe, requestPasswordReset, resetPassword, updateOwnEmail,
+} from '../services/account.service.js';
+import { emailMode, sendEmail } from '../config/email.js';
+import { appUrl } from '../utils/unsubscribe.js';
+import { passwordResetEmail } from '../utils/passwordResetEmail.js';
 
 // Controller functions for authentication
 
@@ -40,12 +46,12 @@ const login = async (req: Request, res: Response) => {
             return res.status(401).json({ error: 'Invalid store ID, username or password' });
         }  
 
-        const tokenPayload = { id: user.id, tenant_id: user.tenant_id, username: user.username, role: user.role };
-        const JWT_SECRET = process.env.JWT_SECRET;
-        if (!JWT_SECRET) return res.status(500).json({ error: 'Server misconfigured: JWT secret missing' });
-        const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '12h';
+        // Only said after the right password, so it doesn't reveal which usernames exist
+        if (user.disabled_at) {
+            return res.status(403).json({ error: 'This login has been turned off. Ask your store\'s admin.' });
+        }
 
-        const token = jwt.sign(tokenPayload, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN } as jwt.SignOptions);
+        const token = signLoginToken(user);
         return res.json({ 
             message: 'Login successful', 
             token: token,
@@ -58,58 +64,54 @@ const login = async (req: Request, res: Response) => {
     }
 };
 
-// User registration
-const register = async (req: AuthRequest, res: Response) => {
-    try {
-        const { username, password, fullName, tenant_id, role } = req.body || {};
+// Add a login to the store (admins). Admins can add admins or staff; the superadmin picks the store.
+const register = inTransaction((db, actor, req) => createUser(db, actor, req.body || {}), 201);
 
-        if (!username || !password) {
-            return res.status(400).json({ error: 'Missing username or password in request body' });
+// ---------- Forgot password (no login) ----------
+
+// POST /api/auth/forgot-password { store_id, login }  login = username or email
+// Always the same answer, whether or not the account exists or has an email.
+const forgotPassword = inPublicTransaction(async (db, req) => {
+    const emails = await requestPasswordReset(db, req.body || {});
+    // Sent after the answer is ready and without waiting, so the response time doesn't reveal anything
+    for (const e of emails) {
+        const link = `${appUrl()}/reset-password?token=${encodeURIComponent(e.token)}`;
+        if (emailMode() === 'log' && process.env.NODE_ENV !== 'production') {
+            console.log(`🔑 Password reset link for ${e.username}@${e.storeId}: ${link}`);
         }
-
-        if (!req.user) return res.status(401).json({ error: 'Unauthorized' });
-
-        // Determine target tenant and role based on who is calling
-        let targetTenantId: string;
-        let targetRole: string;
-
-        if (req.user.role === 'superadmin') {
-            // Superadmins MUST specify a tenant_id and can set any role
-            if (!tenant_id) {
-                return res.status(400).json({ error: 'Superadmin must specify a tenant_id' });
-            }
-            targetTenantId = tenant_id;
-            targetRole = role === 'admin' ? 'admin' : 'employee';
-        } else {
-            // Admins are locked to their own tenant and can only create employees
-            targetTenantId = req.user.tenant_id;
-            targetRole = 'employee';
-        }
-
-        // Check username uniqueness within the target tenant
-        const userCheck = await pool.query(
-            'SELECT id FROM users WHERE username = $1 AND tenant_id = $2',
-            [username, targetTenantId]
+        sendEmail(passwordResetEmail({ ...e, link })).catch((err) =>
+            console.error(`Password reset email to user ${e.username}@${e.storeId} failed:`, (err as Error).message)
         );
-        if (userCheck.rows.length > 0) {
-            return res.status(400).json({ error: 'Username already exists' });
-        }
-
-        const hashedPassword = await bcrypt.hash(password, 10);
-
-        const result = await pool.query(
-            'INSERT INTO users (tenant_id, username, password_hash, full_name, role) VALUES ($1, $2, $3, $4, $5) RETURNING id, username, full_name, role, tenant_id',
-            [targetTenantId, username, hashedPassword, fullName, targetRole]
-        );
-        
-        res.status(201).json(result.rows[0]);
-    } catch (err) {
-        console.error('Error during registration:', err);
-        res.status(500).json({ error: 'Internal Server Error' });
     }
-};
+    return { ok: true };
+});
+
+// POST /api/auth/reset-password/check { token }  Who the link is for
+const checkReset = inPublicTransaction((db, req) => checkResetToken(db, req.body || {}));
+
+// POST /api/auth/reset-password { token, password }
+const reset = inPublicTransaction((db, req) => resetPassword(db, req.body || {}));
+
+// ---------- My account (logged in) ----------
+
+const me = inTransaction((db, actor) => getMe(db, actor));
+
+// POST /api/auth/change-password { current_password, new_password } → a fresh token (other devices are logged out)
+const changePassword = inTransaction(async (db, actor, req) => {
+    const user = await changeOwnPassword(db, actor, req.body || {});
+    return { token: signLoginToken(user) };
+});
+
+// PUT /api/auth/me/email { email, current_password }
+const updateEmail = inTransaction((db, actor, req) => updateOwnEmail(db, actor, req.body || {}));
 
 export default {
     login,
-    register
+    register,
+    forgotPassword,
+    checkReset,
+    reset,
+    me,
+    changePassword,
+    updateEmail,
 };

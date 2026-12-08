@@ -3,7 +3,7 @@ import { Router } from '@angular/router';
 import { forkJoin, of, Subject, Subscription } from 'rxjs';
 import { catchError, debounceTime, switchMap } from 'rxjs/operators';
 import {
-  LucideAngularModule, LUCIDE_ICONS, LucideIconProvider, Menu, Search, Moon, Sun, Monitor, LogOut, X,
+  LucideAngularModule, LUCIDE_ICONS, LucideIconProvider, Menu, Search, Moon, Sun, Monitor, LogOut, X, KeyRound,
 } from 'lucide-angular';
 
 import { AuthService } from '../../../core/services/auth';
@@ -23,7 +23,7 @@ type Result = { kind: 'Customer' | 'Repair' | 'Product'; title: string; detail: 
   imports: [LucideAngularModule],
   templateUrl: './header.html',
   providers: [
-    { provide: LUCIDE_ICONS, multi: true, useValue: new LucideIconProvider({ Menu, Search, Moon, Sun, Monitor, LogOut, X }) },
+    { provide: LUCIDE_ICONS, multi: true, useValue: new LucideIconProvider({ Menu, Search, Moon, Sun, Monitor, LogOut, X, KeyRound }) },
   ],
 })
 export class Header {
@@ -142,6 +142,11 @@ export class Header {
   // ---------- menu ----------
   setTheme(mode: ThemeMode) {
     this.theme.set(mode);
+  }
+
+  openAccount() {
+    this.menuOpen.set(false);
+    this.router.navigate(['/account']);
   }
 
   logout() {

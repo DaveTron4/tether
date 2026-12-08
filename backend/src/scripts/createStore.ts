@@ -14,10 +14,10 @@
 //   --tier             starter | pro | enterprise (default: enterprise)
 //   --exempt           Never billed: full access, Stripe never changes it
 //
-// The admin password is asked for in the terminal so it never ends up in your shell history.
+// The admin password is asked for in the terminal (hidden as you type) so it never ends up in your shell history.
 import 'dotenv/config';
 import { parseArgs } from 'node:util';
-import readline from 'node:readline/promises';
+import { askHidden } from './askHidden.js';
 import bcrypt from 'bcrypt';
 import { pool } from '../config/database.js';
 import { isSubscriptionTier } from '../config/plans.js';
@@ -52,10 +52,7 @@ if (!isSubscriptionTier(tier)) fail('--tier must be starter, pro or enterprise')
 const readPassword = async (): Promise<string> => {
   // Allows scripted use (e.g. on a server): ADMIN_INITIAL_PASSWORD=... npm run store:create ...
   if (process.env.ADMIN_INITIAL_PASSWORD) return process.env.ADMIN_INITIAL_PASSWORD;
-  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-  const password = await rl.question(`Password for "${adminUsername}": `);
-  rl.close();
-  return password;
+  return askHidden(`Password for "${adminUsername}" (not shown as you type): `);
 };
 
 const password = await readPassword();

@@ -21,7 +21,30 @@ const loginLimiter = rateLimit({
 // User login
 router.post('/login', loginLimiter, authController.login);
 
-// User registration (enforces employee plan limit)
-router.post('/register', verifyToken, isAdmin, requireLimit('maxEmployees') as any, authController.register);
+// Add a login to the store (enforces employee plan limit)
+router.post('/register', verifyToken as any, isAdmin as any, requireLimit('maxEmployees') as any, authController.register as any);
+
+const limiter = (limit: number, skipSuccessfulRequests = false) => rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit,
+    skipSuccessfulRequests,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    message: { error: 'Too many tries. Please wait 15 minutes and try again.' },
+});
+
+// Forgot password: 10 requests per IP per 15 minutes (and each login gets at most one email every 2 minutes).
+// Reset links can't be guessed (256 bits), so opening them is limited more loosely.
+router.post('/forgot-password', limiter(10), authController.forgotPassword as any);
+const resetLinkLimiter = limiter(30);
+router.post('/reset-password/check', resetLinkLimiter, authController.checkReset as any);
+router.post('/reset-password', resetLinkLimiter, authController.reset as any);
+
+// My account
+router.get('/me', verifyToken as any, authController.me as any);
+// Both need the current password: 10 wrong tries per IP per 15 minutes
+const accountLimiter = limiter(10, true);
+router.post('/change-password', verifyToken as any, accountLimiter, authController.changePassword as any);
+router.put('/me/email', verifyToken as any, accountLimiter, authController.updateEmail as any);
 
 export default router;

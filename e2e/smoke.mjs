@@ -61,14 +61,25 @@ const shared = [
   ['/inventory', 'Inventory'],
   ['/clients', 'Customers'],
   ['/repairs', 'Repairs'],
+  ['/account', 'My account'],
 ];
 
 try {
-  await run('tetherAdmin', desktop, [...shared, ['/settings', 'Settings']]);
+  await run('tetherAdmin', desktop, [...shared, ['/settings', 'Settings'], ['/employees', 'Employees']]);
   await run('tetherEmployee', phone, shared);
 
-  // An unknown address shows the app's own "not found" page, not a server error
+  // Logged out: the forgot-password page opens from the login page
   const page = await browser.newPage();
+  await page.goto(`${BASE}/login`);
+  await page.getByRole('link', { name: 'Forgot your password?' }).click();
+  try {
+    await page.getByRole('heading', { level: 1, name: 'Forgot your password?' }).waitFor({ timeout: 10000 });
+    check('forgot-password page opens from the login page', true);
+  } catch (err) {
+    check('forgot-password page opens from the login page', false, err.message);
+  }
+
+  // An unknown address shows the app's own "not found" page, not a server error
   const res = await page.goto(`${BASE}/no-such-page`);
   check('unknown page returns the app', res?.status() === 200, res?.status());
   const health = await page.request.get(`${BASE}/api/health`);

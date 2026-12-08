@@ -6,6 +6,9 @@
     </div>
 
     <div class="panel p-6 sm:p-8">
+        @if (logoutReason) {
+            <p class="mb-5 rounded-[12px] bg-surface-2 p-4 text-ink-2" role="status">{{ logoutReason }}</p>
+        }
         <form class="flex flex-col gap-5" [formGroup]="loginForm" (ngSubmit)="onSubmit()">
             <label class="field" for="storeId">Store ID
                 <input id="storeId" placeholder="e.g. mainstreet" type="text" formControlName="storeId"
@@ -20,6 +23,7 @@
             <label class="field" for="password">Password
                 <input id="password" type="password" formControlName="password" autocomplete="current-password" />
             </label>
+            <a routerLink="/forgot-password" class="-mt-2 self-start font-semibold">Forgot your password?</a>
 
             @if (errorMessage()) {
                 <p class="alert-error" role="alert">{{ errorMessage() }}</p>
