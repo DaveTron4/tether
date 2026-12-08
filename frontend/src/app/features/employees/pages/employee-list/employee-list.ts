@@ -1,86 +1,83 @@
-import { Component, inject, signal, computed, OnInit } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { LucideAngularModule, Plus, Search, LUCIDE_ICONS, LucideIconProvider } from 'lucide-angular';
-
-// Components
-import { EmployeeTable } from '../../components/employee-table/employee-table';
+import { Component, computed, inject, signal, OnInit } from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { RouterLink } from '@angular/router';
 import { EmployeeFormModal } from '../../components/employee-form-modal/employee-form-modal';
-
-// Interfaces
+import { EmployeeEditModal } from '../../components/employee-edit-modal/employee-edit-modal';
 import { User } from '../../../../shared/models/user.interface';
-
-// Services
 import { EmployeeService } from '../../../../core/services/employee';
 import { AuthService } from '../../../../core/services/auth';
 
+// Employees (admins): everyone who can log in to the store. Tap someone to change their details, set a
+// new password (when they forgot it and have no email), or turn their login off when they leave.
 @Component({
   selector: 'app-employee-list',
-  imports: [CommonModule, LucideAngularModule, EmployeeTable, EmployeeFormModal],
+  imports: [DatePipe, RouterLink, EmployeeFormModal, EmployeeEditModal],
   templateUrl: './employee-list.html',
-  styleUrl: './employee-list.css',
-  providers: [
-    {
-      provide: LUCIDE_ICONS,
-      multi: true,
-      useValue: new LucideIconProvider({ Plus, Search })
-    }
-  ]
 })
 export class EmployeeList implements OnInit {
-
   private employeeService = inject(EmployeeService);
   private authService = inject(AuthService);
 
   private rawEmployees = signal<User[]>([]);
+  protected searchQuery = signal('');
+  protected loading = signal(true);
+  protected loadError = signal<string | null>(null);
+  protected notice = signal<string | null>(null);
 
-  protected searchQuery = signal<string>('');
-
-  protected isSuperAdmin = computed(() => {
-    return this.authService.currentUser()?.role === 'superadmin';
-  });
+  protected isSuperAdmin = computed(() => this.authService.currentUser()?.role === 'superadmin');
+  protected myId = computed(() => this.authService.currentUser()?.id ?? null);
 
   protected filteredEmployees = computed(() => {
-    const query = this.searchQuery().toLowerCase();
+    const query = this.searchQuery().trim().toLowerCase();
     const all = this.rawEmployees();
-
     if (!query) return all;
-
-    return all.filter(emp =>
-      emp.full_name?.toLowerCase().includes(query) ||
-      emp.username?.toLowerCase().includes(query) ||
-      emp.email?.toLowerCase().includes(query) ||
-      emp.role?.toLowerCase().includes(query)
+    return all.filter(
+      (emp) =>
+        emp.full_name?.toLowerCase().includes(query) ||
+        emp.username?.toLowerCase().includes(query) ||
+        emp.email?.toLowerCase().includes(query) ||
+        this.roleLabel(emp.role).toLowerCase().includes(query)
     );
   });
+
+  protected showCreateModal = signal(false);
+  protected editing = signal<User | null>(null);
 
   ngOnInit(): void {
     this.loadEmployees();
   }
 
   loadEmployees() {
-    this.employeeService.getEmployees().subscribe((data) => {
-      this.rawEmployees.set(data);
+    this.employeeService.getEmployees().subscribe({
+      next: (data) => {
+        this.rawEmployees.set(data);
+        this.loading.set(false);
+      },
+      error: () => {
+        this.loading.set(false);
+        this.loadError.set('Could not load the list. Check your connection and refresh the page.');
+      },
     });
   }
 
-  updateSearch(event: Event) {
-    const input = event.target as HTMLInputElement;
-    this.searchQuery.set(input.value);
+  roleLabel(role: string) {
+    return role === 'admin' ? 'Admin' : role === 'superadmin' ? 'Super admin' : 'Staff';
   }
 
-  // Modal state
-  protected showCreateModal = signal<boolean>(false);
-
-  openCreateModal() {
-    this.showCreateModal.set(true);
+  initials(u: User) {
+    const name = (u.full_name || u.username || '').trim();
+    const parts = name.split(/\s+/);
+    return ((parts[0]?.[0] ?? '') + (parts.length > 1 ? parts[parts.length - 1][0] : parts[0]?.[1] ?? '')).toUpperCase();
   }
 
-  closeCreateModal() {
+  onCreated(u: User) {
     this.showCreateModal.set(false);
+    this.notice.set(`${u.full_name || u.username} can log in now with username "${u.username}".`);
+    this.loadEmployees();
   }
 
-  onEmployeeCreated() {
-    this.showCreateModal.set(false);
+  onChanged(message: string) {
+    this.notice.set(message);
     this.loadEmployees();
   }
 }

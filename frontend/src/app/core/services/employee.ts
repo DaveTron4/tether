@@ -32,8 +32,21 @@ export class EmployeeService {
   // ==========================================================
   // CREATE EMPLOYEE (uses /auth/register)
   // ==========================================================
-  createEmployee(data: { username: string; password: string; fullName?: string; tenant_id?: string; role?: string }) {
+  createEmployee(data: { username: string; password: string; full_name?: string; email?: string; tenant_id?: string; role?: string }) {
     const authUrl = `${environment.apiUrl}/auth/register`;
     return this.http.post<User>(authUrl, data, { headers: this.headers });
+  }
+
+  updateEmployee(id: number, data: { full_name?: string | null; email?: string | null; role?: string }) {
+    return this.http.put<User>(`${this.apiUrl}/${id}`, data, { headers: this.headers });
+  }
+
+  /** Logs that person out on every device */
+  setPassword(id: number, password: string) {
+    return this.http.post<{ ok: true }>(`${this.apiUrl}/${id}/password`, { password }, { headers: this.headers });
+  }
+
+  setLoginOn(id: number, on: boolean) {
+    return this.http.post<User>(`${this.apiUrl}/${id}/${on ? 'enable' : 'disable'}`, {}, { headers: this.headers });
   }
 }

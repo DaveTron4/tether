@@ -16,9 +16,10 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
 
   return next(authReq).pipe(
     catchError((error: HttpErrorResponse) => {
-      // If 401 (unauthorized/expired token), log out the user
-      if (error.status === 401) {
-        authService.logout();
+      // 401 on a logged-in request: the session ended (expired, password changed, login turned off).
+      // Log out and tell them why on the login page. (A wrong password at login is also a 401, but has no token.)
+      if (error.status === 401 && token && !req.url.includes('/auth/login')) {
+        authService.logout(error.error?.error);
       }
       return throwError(() => error);
     })

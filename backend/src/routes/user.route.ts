@@ -10,4 +10,10 @@ router.get('/', isAdmin as any, userController.getAllUsers);
 // GET /api/users/:id — get single user
 router.get('/:id', isAdmin as any, userController.getUserById);
 
+// Change a login (admins)
+router.put('/:id', isAdmin as any, userController.updateUser as any);
+router.post('/:id/password', isAdmin as any, userController.setPassword as any);
+router.post('/:id/disable', isAdmin as any, userController.disable as any);
+router.post('/:id/enable', isAdmin as any, userController.enable as any);
+
 export default router;

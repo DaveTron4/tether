@@ -31,6 +31,25 @@ export const inTransaction = (handler: TransactionHandler, successStatus = 200) 
         }
     };
 
+// Same as inTransaction for pages used without logging in ("Forgot your password?"): no actor.
+export const inPublicTransaction = (handler: (db: PoolClient, req: AuthRequest) => Promise<unknown>, successStatus = 200) =>
+    async (req: AuthRequest, res: Response) => {
+        const db = await pool.connect();
+        try {
+            await db.query('BEGIN');
+            const result = await handler(db, req);
+            await db.query('COMMIT');
+            return res.status(successStatus).json(result);
+        } catch (err) {
+            await db.query('ROLLBACK');
+            if (err instanceof HttpError) return res.status(err.status).json({ error: err.message });
+            console.error(`Request failed (${req.method} ${req.originalUrl}):`, err);
+            return res.status(500).json({ error: 'Internal Server Error' });
+        } finally {
+            db.release();
+        }
+    };
+
 /** The :id route parameter as a positive whole number, or a 404. */
 export const idParam = (req: AuthRequest, name = 'id'): number => {
     const n = Number(req.params[name]);

@@ -17,6 +17,8 @@ export class LoginPage {
   private authService = inject(AuthService);
 
   errorMessage = signal<string | null>(null);
+  /** Why the last session ended (password changed elsewhere, login turned off...), if it ended on its own */
+  logoutReason = this.authService.takeLogoutReason();
   submitting = signal(false);
 
   loginForm = new FormGroup({
@@ -42,7 +44,7 @@ export class LoginPage {
       },
       error: (err) => {
         this.submitting.set(false);
-        if (err?.status === 429) {
+        if (err?.status === 429 || err?.status === 403) {
           this.errorMessage.set(err.error?.error ?? 'Too many attempts. Please wait and try again.');
         } else {
           this.errorMessage.set('Login failed. Check your Store ID, username and password.');

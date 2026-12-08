@@ -69,8 +69,24 @@ export const routes: Routes = [
             { path: 'signup', component: SignupPage },
             { path: 'signup/success', component: SignupSuccess },
             { path: 'signup/cancel', component: SignupCancel },
+            {
+                path: 'forgot-password',
+                loadComponent: () => import('./features/auth/pages/forgot-password/forgot-password').then((m) => m.ForgotPassword),
+            },
             { path: '', redirectTo: 'login', pathMatch: 'full' }
         ]
+    },
+
+    // The link in a password reset email works whether or not someone is logged in on this device
+    {
+        path: '',
+        component: AuthLayout,
+        children: [
+            {
+                path: 'reset-password',
+                loadComponent: () => import('./features/auth/pages/reset-password/reset-password').then((m) => m.ResetPassword),
+            },
+        ],
     },
 
     // Protected routes (require authentication)
@@ -122,6 +138,7 @@ export const routes: Routes = [
             // Admin routes (only visible to admins in the UI, but also protected by adminGuard)
             // ====================
             { path: 'employees', component: EmployeeList, canActivate: [adminGuard] },
+            { path: 'account', loadComponent: () => import('./features/account/pages/account/account').then((m) => m.Account) },
         
             // =====================
             // Repairs routes (Pro+ feature)

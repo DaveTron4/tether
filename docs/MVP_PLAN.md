@@ -230,6 +230,16 @@ some days, and the email service account itself (set up with the deploy in step 
 
 Not yet: per-design variants of cases; a store logo upload; the app's final name.
 
+### Passwords and logins
+- "Forgot your password?" on the login page: Store ID plus username or email; emails a link that works once,
+  for 1 hour (only its hash is stored). The answer is the same whether or not the login exists.
+- My account (header menu): change password, and the email used for resets. Both need the current password.
+- Employees, rebuilt: add logins (staff or admin, optional email), edit name, email and role, set a new password
+  for someone without email, turn a login off when someone leaves (and back on).
+- Any password change logs that person out on every other device, and the login page says why.
+- `npm run user:reset-password` for when the only admin is locked out.
+- API checks: `test/api/passwords.api.mjs`.
+
 ### 7. Deploy and pilot
 Set up (see [`DEPLOY.md`](DEPLOY.md)): GitHub Actions CI on every push (backend unit and API tests,
 frontend unit tests and build, a browser smoke test of the production build); `render.yaml` deploys

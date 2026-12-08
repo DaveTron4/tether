@@ -63,7 +63,7 @@ Render → the `tether` service → **Shell**, then:
 cd backend && npm run store:create:prod -- --name "Store name" --store-id storeid --admin-username owner --admin-email owner@example.com --exempt
 ```
 
-It asks for the owner's password (it isn't saved in the shell history). Log in with that Store ID,
+It asks for the owner's password (hidden as you type, and not saved in the shell history). Log in with that Store ID,
 username and password, then add staff under Employees and set up tax, payment types and the drawer.
 `--exempt` means the store is never billed.
 
@@ -93,6 +93,18 @@ Render → `tether` → **Settings → Custom Domains** → add e.g. `app.yourst
 record it shows. Render adds the HTTPS certificate. Then update `APP_URL`.
 
 ## Day to day
+
+- **Someone forgot their password:**
+  - They use "Forgot your password?" on the login page, if their login has an email (set under My account,
+    or by an admin under Employees). This needs email set up (step 4).
+  - No email: an admin taps their name under Employees and sets a new one.
+  - The only admin is locked out and has no email: Render → `tether` → **Shell**:
+    ```bash
+    cd backend && npm run user:reset-password:prod -- --store-id storeid --username owner --email owner@example.com
+    ```
+    `--email` is optional but means they can reset it themselves next time.
+- **Someone leaves the store:** Employees → their name → **Turn off login**. They're logged out at once; their
+  sales stay in the history.
 
 - **Ship a change:** pull request → CI green → merge. Render deploys a few minutes later.
 - **See what happened:** Render → `tether` → **Events** (deploys) and **Logs** (server errors).
