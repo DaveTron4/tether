@@ -12,6 +12,7 @@
     "db:migrate:prod": "node ./dist/db/migrate.cli.js",
     "db:reset": "tsx ./src/db/reset.ts",
     "store:create": "tsx ./src/scripts/createStore.ts",
+    "store:create:prod": "node ./dist/scripts/createStore.js",
     "reminders:run": "tsx ./src/scripts/runReminders.ts",
     "reminders:run:prod": "node ./dist/scripts/runReminders.js",
     "test:api": "node test/api/repairs.api.mjs && node test/api/billPayments.api.mjs && node test/api/checkout.api.mjs && node test/api/endOfDay.api.mjs && node test/api/reminders.api.mjs && node test/api/dashboard.api.mjs && node test/api/barcodes.api.mjs"

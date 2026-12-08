@@ -279,6 +279,11 @@ Feature access is enforced at **two layers**:
 | `requireFeature('repairs')` | Blocks repair endpoints for Starter tenants | Applied to `/api/repairs` |
 | `requireLimit('maxClients')` | Blocks client creation at plan cap | Applied to `POST /api/clients` |
 
+## 🚢 Deploying
+
+CI runs on every push (GitHub Actions); Render deploys `main` once CI passes. Setup and day-to-day
+steps: [`docs/DEPLOY.md`](docs/DEPLOY.md).
+
 ## 🚀 Getting Started
 
 ### Prerequisites

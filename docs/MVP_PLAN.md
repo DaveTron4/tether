@@ -231,6 +231,10 @@ some days, and the email service account itself (set up with the deploy in step 
 Not yet: per-design variants of cases; a store logo upload; the app's final name.
 
 ### 7. Deploy and pilot
+Set up (see [`DEPLOY.md`](DEPLOY.md)): GitHub Actions CI on every push (backend unit and API tests,
+frontend unit tests and build, a browser smoke test of the production build); `render.yaml` deploys
+`main` to Render only after CI passes, running migrations first; Dependabot opens monthly update PRs.
+Still to do by hand: the Render and Resend accounts, the store's data, a restore test.
 - Hosting: Render (web service + managed Postgres). Email: Resend (free tier is enough for the pilot).
 - One Render web service (backend serving the frontend) + managed Postgres with daily backups.
 - An email service account (Resend, or Postmark) with the sending domain verified (SPF/DKIM), and
@@ -240,8 +244,9 @@ Not yet: per-design variants of cases; a store logo upload; the app's final name
 - Spend a day at the counter watching staff use it.
 
 ## Also needed before the pilot
-- Backend API checks cover the money paths (checkout, refunds, repair payments, bill payments); add
-  them to CI so they run on every push.
+- Backend API checks cover the money paths (checkout, refunds, repair payments, bill payments); they run
+  in CI on every push.
+- Product import from a spreadsheet, unless the store's stock is small enough to enter by hand.
 - Error tracking (e.g. Sentry free tier).
 
 ## After the MVP

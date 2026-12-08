@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { pool } from '../config/database.js';
 import { isSuperAdmin, verifyToken } from '../middleware/auth.middleware.js';
 import { requireActiveSubscription } from '../middleware/subscription.middleware.js';
 import { requireFeature } from '../middleware/featureGate.middleware.js';
@@ -71,9 +72,15 @@ router.use('/users', verifyToken as any, requireActiveSubscription as any, userR
 // Store settings routes
 router.use('/settings', verifyToken as any, requireActiveSubscription as any, settingsRoutes);
 
-// Health check route
-router.get('/health', (req, res) => {
-  res.json({ status: 'ok', timestamp: new Date().toISOString() });
+// Health check: the hosting provider calls this before sending traffic to a new deploy,
+// so it also checks the database answers
+router.get('/health', async (req, res) => {
+  try {
+    await pool.query('SELECT 1');
+    res.json({ status: 'ok', timestamp: new Date().toISOString() });
+  } catch {
+    res.status(503).json({ status: 'database unavailable' });
+  }
 });
 
 export default router;

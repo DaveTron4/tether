@@ -1,0 +1,18 @@
+# Opens pull requests for dependency updates once a month, grouped so there are only a few to review.
+# CI runs on each one; merge it when it's green.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /backend
+    schedule: { interval: monthly }
+    groups:
+      backend: { patterns: ['*'] }
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule: { interval: monthly }
+    groups:
+      angular: { patterns: ['@angular/*', '@angular-devkit/*'] }
+      frontend: { patterns: ['*'], exclude-patterns: ['@angular/*', '@angular-devkit/*'] }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }

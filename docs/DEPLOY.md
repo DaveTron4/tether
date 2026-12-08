@@ -1,0 +1,132 @@
+# Deploying Tether
+
+How code gets from GitHub to the store, and the one-time setup to get there.
+
+## How it works
+
+```
+push to any branch ──► GitHub Actions CI
+                         1. Backend: type check, unit tests, API tests on a fresh database
+                         2. Frontend: unit tests, production build
+                         3. Smoke test: the production build in a real browser (needs 1 and 2)
+
+merge to main ──► CI passes ──► Render builds ──► database migrations ──► health check ──► live
+                  (fails: nothing deploys)        (fails: the old version keeps running)
+```
+
+- **CI** is `.github/workflows/ci.yml`. It runs on every push and pull request.
+- **CD** is Render, set up by `render.yaml` (a "Blueprint"). Render deploys `main`, and only once
+  every CI check on that commit has passed (`autoDeployTrigger: checksPass`).
+- **Migrations** (`backend/migrations/`) run before the new version takes traffic. If one fails, the
+  deploy stops and the store keeps using the old version.
+- **Health check:** Render only switches to the new version once `/api/health` answers, which also
+  checks the database.
+- **Dependabot** (`.github/dependabot.yml`) opens a monthly pull request with dependency updates. CI
+  tests it; merge it when it's green.
+
+## One-time setup
+
+### 1. GitHub
+
+1. Merge the work into `main` (open a pull request from the working branch and merge it once CI is green).
+2. Protect `main` so nothing reaches the store without passing CI: GitHub → the repository → **Settings
+   → Branches → Add branch ruleset** (or "Add rule") for `main`:
+   - Require a pull request before merging.
+   - Require status checks to pass: add **Backend (unit + API tests)**, **Frontend (unit tests + build)**
+     and **Smoke test (production build in a browser)**. They appear in the list after CI has run once.
+
+### 2. Render
+
+Cost: about $7/month for the web service (Starter) and about $6/month for the database (Basic 256 MB).
+Check Render's pricing page for current prices. The free plans don't work here: a free web service sleeps
+(the first sale of the morning would wait about a minute) and a free database is deleted after 30 days.
+
+1. Create an account at render.com and add a payment card.
+2. Make the encryption key, on any computer with Node.js:
+   ```bash
+   node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+   ```
+   **Save it in a password manager now.** It encrypts device passcodes and carrier PINs. If it's lost or
+   changed, those can't be read again.
+3. Render → **New → Blueprint** → connect GitHub and pick the `tether` repository. Render reads
+   `render.yaml` and shows a web service `tether` and a database `tether-db`.
+4. Paste the key into `DATA_ENCRYPTION_KEY` when asked, then **Apply**. Render generates `JWT_SECRET`
+   and `SUPER_ADMIN_SECRET` itself.
+5. The first deploy takes a few minutes. When it's live, the app is at
+   `https://tether-XXXX.onrender.com` (shown at the top of the service page).
+
+### 3. Create the store
+
+Render → the `tether` service → **Shell**, then:
+
+```bash
+cd backend && npm run store:create:prod -- --name "Store name" --store-id storeid --admin-username owner --admin-email owner@example.com --exempt
+```
+
+It asks for the owner's password (it isn't saved in the shell history). Log in with that Store ID,
+username and password, then add staff under Employees and set up tax, payment types and the drawer.
+`--exempt` means the store is never billed.
+
+### 4. Email (customer reminders)
+
+Reminders stay off until this is done. Everything else works without it.
+
+1. You need a domain you own (for example `yourstore.com`). Create an account at resend.com and
+   **add the domain**. Resend shows DNS records (SPF, DKIM): add them where the domain is registered and
+   wait until Resend shows the domain as verified. Without this, reminder emails land in spam.
+2. Resend → **API Keys → Create** (permission: sending access).
+3. Render → `tether` → **Environment**, add:
+
+   | Key | Value |
+   |---|---|
+   | `SMTP_HOST` | `smtp.resend.com` |
+   | `SMTP_PASS` | the Resend API key |
+   | `EMAIL_FROM` | `reminders@yourstore.com` (on the verified domain) |
+   | `APP_URL` | the app's address, e.g. `https://tether-XXXX.onrender.com` (used in unsubscribe links) |
+
+   `SMTP_PORT`, `SMTP_SECURE` and `SMTP_USER` are already set by `render.yaml`. Saving restarts the app.
+4. In the app, send a test reminder to your own email from Reminders.
+
+### 5. Your own address (optional)
+
+Render → `tether` → **Settings → Custom Domains** → add e.g. `app.yourstore.com` and create the DNS
+record it shows. Render adds the HTTPS certificate. Then update `APP_URL`.
+
+## Day to day
+
+- **Ship a change:** pull request → CI green → merge. Render deploys a few minutes later.
+- **See what happened:** Render → `tether` → **Events** (deploys) and **Logs** (server errors).
+- **Undo a bad deploy:** Render → `tether` → **Events** → an earlier deploy → **Rollback**. A rollback
+  doesn't undo database migrations, so migrations must keep working with the previous version
+  (add columns and tables; don't rename or drop them in the same release that stops using them).
+- **Backups:** paid Render databases include point-in-time recovery (Render → `tether-db` → **Recovery**;
+  how many days are kept depends on the plan). Before the pilot, practise once: restore to a new database
+  and check the data is there.
+- **The database can't be reached from the internet** (`ipAllowList: []`). Use the service's Shell for
+  one-off commands.
+
+## Run the checks on your computer
+
+With the backend running on a freshly reset database (`npm run db:reset`, then `npm run dev`):
+
+```bash
+cd backend && npm test && npm run test:api
+```
+
+```bash
+cd frontend && npx ng test --watch=false
+```
+
+The smoke test needs the production build served by the backend (`npm run build` in `frontend`, then
+restart the backend) and Playwright (`npm install` at the repository root, then
+`npx playwright install chromium`):
+
+```bash
+npm run test:smoke
+```
+
+## Not set up yet
+
+- **A staging copy** for trying changes before they reach the store. It would be a second service and
+  database in `render.yaml` that deploys from a `staging` branch (about another $13/month).
+- **Error alerts** (for example Sentry's free plan), so a crash at the counter sends us an email.
