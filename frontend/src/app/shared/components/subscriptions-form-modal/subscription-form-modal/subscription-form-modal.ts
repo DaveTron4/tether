@@ -1,152 +1,100 @@
-import { Component, Input, Output, EventEmitter, inject, OnInit, ViewEncapsulation } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { LucideAngularModule, X, LUCIDE_ICONS, LucideIconProvider } from 'lucide-angular';
-
-// Services
-import { ClientService } from '../../../../core/services/client';
+import { Component, EventEmitter, Input, OnInit, Output, inject, signal } from '@angular/core';
+import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { SubscriptionService } from '../../../../core/services/subscription';
+import { BillPaymentService } from '../../../../core/services/bill-payment';
+import { Carrier } from '../../../models/billPayment.interface';
+import { Subscription, SubscriptionInput } from '../../../models/subscription.interface';
+import { apiError } from '../../../utils/format';
 
-// Interfaces
-import { Client } from '../../../../shared/models/client.interface';
-import { Subscription } from '../../../../shared/models/subscription.interface';
-
+// Add or edit a customer's carrier account (the bill the store pays for them).
 @Component({
   selector: 'app-subscription-form-modal',
-  imports: [CommonModule, ReactiveFormsModule, LucideAngularModule],
+  imports: [ReactiveFormsModule],
   templateUrl: './subscription-form-modal.html',
-  styleUrl: './subscription-form-modal.css',
-  encapsulation: ViewEncapsulation.None,
-  providers: [
-    {
-      provide: LUCIDE_ICONS,
-      multi: true,
-      useValue: new LucideIconProvider({ X })
-    }
-  ]
 })
 export class SubscriptionFormModal implements OnInit {
   @Input() mode: 'create' | 'edit' = 'create';
   @Input() clientId?: number;
   @Input() subscription?: Subscription;
+  /** Pre-fill the account number (e.g. with the customer's phone) */
+  @Input() defaultAccountNumber?: string | null;
   @Output() close = new EventEmitter<void>();
   @Output() submitted = new EventEmitter<Subscription>();
 
-  private clientService = inject(ClientService);
   private subscriptionService = inject(SubscriptionService);
+  private billPaymentService = inject(BillPaymentService);
 
-  subscriptionForm!: FormGroup;
-  clients: Client[] = [];
-  loading = false;
-  error: string | null = null;
+  carriers = signal<Carrier[]>([]);
+  saving = signal(false);
+  error = signal<string | null>(null);
+
+  form = new FormGroup({
+    carrier_id: new FormControl<number | null>(null),
+    account_number: new FormControl('', { nonNullable: true }),
+    account_name: new FormControl('', { nonNullable: true }),
+    account_pin: new FormControl('', { nonNullable: true }),
+    plan_amount: new FormControl<number | null>(null),
+    payment_due_day: new FormControl<number | null>(null),
+    notes: new FormControl('', { nonNullable: true }),
+    is_active: new FormControl(true, { nonNullable: true }),
+  });
 
   ngOnInit() {
-    this.initializeForm();
-    this.loadClients();
-  }
-
-  initializeForm() {
-    if (this.mode === 'create') {
-      this.subscriptionForm = new FormGroup({
-        client_id: new FormControl(this.clientId || '', Validators.required),
-        service_type: new FormControl('Phone', Validators.required),
-        carrier: new FormControl('', Validators.required),
-        plan_amount: new FormControl('', [Validators.required, Validators.min(0.01)]),
-        payment_due_day: new FormControl('', Validators.compose([
-          Validators.min(1),
-          Validators.max(31)
-        ])),
-      });
-    } else {
-      // Edit mode
-      this.subscriptionForm = new FormGroup({
-        status: new FormControl(this.subscription?.status || 'Unpaid', Validators.required),
-        plan_amount: new FormControl(this.subscription?.plan_amount || '', [Validators.required, Validators.min(0.01)]),
-        payment_due_day: new FormControl(this.subscription?.payment_due_day || '', Validators.compose([
-          Validators.min(1),
-          Validators.max(31)
-        ])),
-        is_active: new FormControl(this.subscription?.is_active ?? true),
-      });
-    }
-  }
-
-  loadClients() {
-    this.clientService.getClients().subscribe({
-      next: (clients) => {
-        this.clients = clients.sort((a, b) => a.full_name.localeCompare(b.full_name));
-      },
-      error: (err) => {
-        console.error('Error loading clients:', err);
-        this.error = 'Failed to load clients';
-      }
+    this.billPaymentService.getCarriers().subscribe({
+      next: (c) => this.carriers.set(c),
+      error: (err) => this.error.set(apiError(err, 'Could not load carriers.')),
     });
-  }
 
-  getClientName(clientId: number | undefined): string {
-    if (!clientId || !this.clients) return 'Unknown';
-    
-    const foundClient = this.clients.find(c => c.id === clientId);
-    return foundClient ? foundClient.full_name : 'Unknown';
+    const s = this.subscription;
+    if (this.mode === 'edit' && s) {
+      this.form.patchValue({
+        carrier_id: s.carrier_id,
+        account_number: s.account_number ?? '',
+        account_name: s.account_name ?? '',
+        plan_amount: Number(s.plan_amount),
+        payment_due_day: s.payment_due_day,
+        notes: s.notes ?? '',
+        is_active: s.is_active,
+      });
+    } else if (this.defaultAccountNumber) {
+      this.form.controls.account_number.setValue(this.defaultAccountNumber);
+    }
   }
 
   onSubmit() {
-    if (!this.subscriptionForm.valid) {
-      this.error = 'Please fill in all required fields correctly';
-      return;
+    const v = this.form.getRawValue();
+    if (!v.carrier_id) return this.error.set('Choose the carrier.');
+    const dueDay = v.payment_due_day ? Number(v.payment_due_day) : null;
+    if (dueDay !== null && (!Number.isInteger(dueDay) || dueDay < 1 || dueDay > 31)) {
+      return this.error.set('The due day must be a day of the month (1-31).');
     }
 
-    this.loading = true;
-    this.error = null;
+    const input: SubscriptionInput = {
+      carrier_id: v.carrier_id,
+      account_number: v.account_number.trim() || null,
+      account_name: v.account_name.trim() || null,
+      plan_amount: Number(v.plan_amount) || 0,
+      payment_due_day: dueDay,
+      notes: v.notes.trim() || null,
+    };
+    // A blank PIN keeps the saved one when editing
+    if (v.account_pin.trim() || this.mode === 'create') input.account_pin = v.account_pin.trim() || null;
 
-    const formValue = this.subscriptionForm.value;
+    this.saving.set(true);
+    this.error.set(null);
+    const request = this.mode === 'edit' && this.subscription
+      ? this.subscriptionService.updateSubscription(this.subscription.id, { ...input, is_active: v.is_active })
+      : this.subscriptionService.createSubscription({ ...input, client_id: this.clientId });
 
-    if (this.mode === 'create') {
-      const newSubscription: Subscription = {
-        client_id: Number(formValue.client_id),
-        service_type: formValue.service_type,
-        carrier: formValue.carrier,
-        plan_amount: Number(formValue.plan_amount),
-        payment_due_day: formValue.payment_due_day ? Number(formValue.payment_due_day) : undefined,
-        status: 'Unpaid',
-        is_active: true,
-      };
-
-      this.subscriptionService.createSubscription(newSubscription).subscribe({
-        next: (response) => {
-          console.log('Subscription created:', response);
-          this.submitted.emit(response);
-          this.close.emit();
-        },
-        error: (err) => {
-          console.error('Error creating subscription:', err);
-          this.error = err.error?.error || 'Failed to create subscription';
-          this.loading = false;
-        }
-      });
-    } else {
-      // Edit mode
-      if (!this.subscription?.id) return;
-
-      const updatedSubscription: Partial<Subscription> = {
-        status: formValue.status,
-        plan_amount: Number(formValue.plan_amount),
-        payment_due_day: formValue.payment_due_day ? Number(formValue.payment_due_day) : undefined,
-        is_active: formValue.is_active,
-      };
-
-      this.subscriptionService.updateSubscription(this.subscription.id, updatedSubscription).subscribe({
-        next: (response) => {
-          console.log('Subscription updated:', response);
-          this.submitted.emit(response);
-          this.close.emit();
-        },
-        error: (err) => {
-          console.error('Error updating subscription:', err);
-          this.error = err.error?.error || 'Failed to update subscription';
-          this.loading = false;
-        }
-      });
-    }
+    request.subscribe({
+      next: (saved) => {
+        this.saving.set(false);
+        this.submitted.emit(saved);
+      },
+      error: (err) => {
+        this.saving.set(false);
+        this.error.set(apiError(err, 'Could not save the account.'));
+      },
+    });
   }
 }

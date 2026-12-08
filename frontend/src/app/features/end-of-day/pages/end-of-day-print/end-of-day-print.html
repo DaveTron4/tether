@@ -1,0 +1,97 @@
+@if (error()) {
+  <p class="screen-only p-6 text-red-700">{{ error() }}</p>
+}
+
+@if (report(); as r) {
+  @if (!autoprint) {
+    <div class="screen-only toolbar">
+      <span>Print preview ({{ paperWidth() }}mm paper)</span>
+      <button type="button" (click)="print()">Print</button>
+    </div>
+  }
+
+  <section class="slip" [style.width.mm]="paperWidth() - 8">
+    <header class="center">
+      <p class="store-name">{{ settings()?.store?.store_name }}</p>
+      <p class="title">END OF DAY</p>
+      <p>{{ dayLabel() }}</p>
+      @if (!r.close) { <p class="strong">*** NOT CLOSED ***</p> }
+    </header>
+    <hr />
+
+    <table class="totals">
+      <tr class="strong"><td>Store money</td><td class="right">{{ money(r.split.store_money) }}</td></tr>
+      <tr><td>Sales tax collected</td><td class="right">{{ money(r.split.sales_tax) }}</td></tr>
+      <tr class="strong"><td>Carrier money</td><td class="right">{{ money(r.split.carrier_money) }}</td></tr>
+      @if (r.split.commission_expected !== undefined) {
+        <tr><td>Commission expected</td><td class="right">{{ money(r.split.commission_expected) }}</td></tr>
+      }
+    </table>
+    <p class="small">Store money: sales after refunds, before tax, plus bill pay fees. Carrier money is not the store's.</p>
+    <hr />
+
+    <p class="strong">BY PAYMENT METHOD</p>
+    <table class="totals">
+      @for (m of r.by_method; track m.method) {
+        <tr><td>{{ m.method }}</td><td class="right">{{ money(m.total) }}</td></tr>
+        @if (m.bill_payments) {
+          <tr class="small"><td>&nbsp; sales {{ money(m.sales) }} · bills {{ money(m.bill_payments) }}</td><td></td></tr>
+        }
+      } @empty {
+        <tr><td>Nothing taken</td><td></td></tr>
+      }
+    </table>
+    <hr />
+
+    <p class="strong">SALES ({{ r.sales.count }})</p>
+    <table class="totals">
+      <tr><td>Phones ({{ r.sales.phones.quantity }})</td><td class="right">{{ money(r.sales.phones.sold) }}</td></tr>
+      <tr><td>Products ({{ r.sales.products.quantity }})</td><td class="right">{{ money(r.sales.products.sold) }}</td></tr>
+      <tr><td>Repair payments ({{ r.sales.repair_payments.quantity }})</td><td class="right">{{ money(r.sales.repair_payments.sold) }}</td></tr>
+      @if (r.sales.refund_count) { <tr><td>Refunds ({{ r.sales.refund_count }})</td><td class="right">{{ money(r.sales.refunds) }}</td></tr> }
+      <tr><td>Tax</td><td class="right">{{ money(r.sales.tax) }}</td></tr>
+      <tr class="strong"><td>Total</td><td class="right">{{ money(r.sales.total) }}</td></tr>
+      @if (r.sales.discounts) { <tr><td>Discounts given</td><td class="right">{{ money(r.sales.discounts) }}</td></tr> }
+    </table>
+
+    @if (r.bill_payments.count) {
+      <hr />
+      <p class="strong">BILL PAYMENTS ({{ r.bill_payments.count }})</p>
+      <table class="totals">
+        @for (c of r.bill_payments.by_carrier; track c.carrier) {
+          <tr><td>{{ c.carrier }} ({{ c.count }})</td><td class="right">{{ money(c.bills) }}</td></tr>
+        }
+        <tr><td>Fees</td><td class="right">{{ money(r.bill_payments.fees) }}</td></tr>
+        <tr class="strong"><td>Collected</td><td class="right">{{ money(r.bill_payments.collected) }}</td></tr>
+      </table>
+      @if (r.bill_payments.voided_count) { <p class="small">{{ r.bill_payments.voided_count }} voided, not counted</p> }
+      @if (r.bill_payments.missing_confirmation) { <p class="small">{{ r.bill_payments.missing_confirmation }} missing a confirmation number</p> }
+    }
+    <hr />
+
+    <p class="strong">CASH DRAWER</p>
+    <table class="totals">
+      <tr><td>Starting cash</td><td class="right">{{ money(r.drawer.starting_cash) }}</td></tr>
+      <tr><td>+ Cash sales</td><td class="right">{{ money(r.cash_in.sales) }}</td></tr>
+      <tr><td>+ Cash bill payments</td><td class="right">{{ money(r.cash_in.bill_payments) }}</td></tr>
+      @if (r.drawer.cash_out) { <tr><td>− Paid out</td><td class="right">{{ money(r.drawer.cash_out) }}</td></tr> }
+      <tr class="strong"><td>Expected</td><td class="right">{{ money(r.close ? r.close.expected_cash : r.drawer.expected) }}</td></tr>
+      @if (r.close; as c) {
+        <tr class="strong"><td>Counted</td><td class="right">{{ money(c.counted_cash) }}</td></tr>
+        <tr class="strong"><td>{{ c.over_short === 0 ? 'Right on' : c.over_short > 0 ? 'Over' : 'Short' }}</td>
+          <td class="right">{{ c.over_short === 0 ? '' : money(c.over_short > 0 ? c.over_short : -c.over_short) }}</td></tr>
+        @if (c.deposit) {
+          <tr><td>Deposited</td><td class="right">{{ money(c.deposit) }}</td></tr>
+          <tr><td>Left in the drawer</td><td class="right">{{ money(c.counted_cash - c.deposit) }}</td></tr>
+        }
+      }
+    </table>
+    @if (r.close; as c) {
+      @if (c.note) { <p class="small">Note: {{ c.note }}</p> }
+      <p class="small">Closed by {{ c.closed_by_name }} at {{ c.closed_at | date: 'h:mm a' }}</p>
+      @if (c.changed_since) { <p class="small">Changed after closing: cash expected now {{ money(r.drawer.expected) }}</p> }
+    }
+    <p class="small">Printed {{ printedAt | date: 'MMM d, y, h:mm a' }}</p>
+    <p class="signature">Signature</p>
+  </section>
+}

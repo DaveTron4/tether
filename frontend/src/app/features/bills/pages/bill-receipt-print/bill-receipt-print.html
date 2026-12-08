@@ -1,0 +1,58 @@
+@if (error()) {
+  <p class="screen-only p-6 text-red-700">{{ error() }}</p>
+}
+
+@if (payment(); as p) {
+  @if (!autoprint) {
+    <div class="screen-only toolbar">
+      <span>Print preview ({{ paperWidth() }}mm paper)</span>
+      <button type="button" (click)="print()">Print</button>
+    </div>
+  }
+
+  <section class="slip" [style.width.mm]="paperWidth() - 8">
+    <header class="center">
+      <p class="store-name">{{ settings()?.store?.store_name }}</p>
+      @if (storeAddress()) { <p>{{ storeAddress() }}</p> }
+      @if (settings()?.store?.contact_phone) { <p>{{ settings()?.store?.contact_phone }}</p> }
+    </header>
+
+    <hr />
+    <p class="center title">BILL PAYMENT RECEIPT</p>
+    @if (p.status === 'Voided') { <p class="center title">*** VOIDED ***</p> }
+    <p class="center">Receipt #{{ p.receipt_number }}</p>
+    <p class="center">{{ p.paid_at | date: 'MMM d, y, h:mm a' }}</p>
+    <hr />
+
+    <dl>
+      <dt>Carrier</dt>
+      <dd>{{ p.carrier_name }}</dd>
+
+      <dt>Account</dt>
+      <dd class="mono">{{ maskedAccount() }}</dd>
+
+      @if (p.client_name) {
+        <dt>Customer</dt>
+        <dd>{{ p.client_name }}</dd>
+      }
+
+      <dt>Confirmation #</dt>
+      <dd class="mono">{{ p.confirmation_number || 'Pending' }}</dd>
+    </dl>
+
+    <hr />
+    <table class="totals">
+      <tr><td>Bill payment</td><td class="right">{{ money(p.amount_paid) }}</td></tr>
+      @if (+p.customer_fee > 0) {
+        <tr><td>Service fee</td><td class="right">{{ money(p.customer_fee) }}</td></tr>
+      }
+      <tr class="strong"><td>Total paid</td><td class="right">{{ money(p.total_collected) }}</td></tr>
+      <tr><td>Paid with</td><td class="right">{{ p.payment_method }}</td></tr>
+    </table>
+    <hr />
+
+    @if (p.employee_name) { <p class="small">Served by {{ p.employee_name }}</p> }
+    @if (settings()?.bill_receipt_note) { <p class="small">{{ settings()?.bill_receipt_note }}</p> }
+    @if (settings()?.receipt_footer) { <p class="center small">{{ settings()?.receipt_footer }}</p> }
+  </section>
+}

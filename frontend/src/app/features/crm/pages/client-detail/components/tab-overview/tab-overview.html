@@ -1,92 +1,73 @@
-<div class="flex flex-col gap-6 p-6">
-  <!-- Loading State -->
-  <div *ngIf="loading()" class="text-center text-gray-500">
-    <p>Loading overview data...</p>
-  </div>
+<div class="flex flex-col gap-6 p-1 pt-5">
+  @if (error()) {
+    <div class="rounded-lg border border-red-200 bg-red-50 p-4 text-red-700" role="alert">{{ error() }}</div>
+  }
+  @if (notice()) {
+    <div class="flex justify-between rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-800" role="status">
+      {{ notice() }} <button type="button" aria-label="Dismiss" (click)="notice.set(null)">&times;</button>
+    </div>
+  }
 
-  <!-- Error State -->
-  <div *ngIf="error()" class="p-4 bg-red-50 border border-red-200 rounded-lg text-red-700">
-    {{ error() }}
-  </div>
+  <!-- The owed balance and account count are on the customer card; here only what needs doing -->
+  @if (attentionCount() > 0) {
+    <div class="attention flex items-center gap-3 rounded-[12px] px-4 py-3 font-semibold">
+      {{ attentionCount() }} {{ attentionCount() === 1 ? 'bill is' : 'bills are' }} due soon or late. Pay below, or call the customer.
+    </div>
+  }
 
-  <ng-container *ngIf="!loading()">
-    <!-- Payment Summary Section -->
-    <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
-      <!-- Balance Due Card -->
-      <div class="p-4 bg-linear-to-br from-red-50 to-red-100 rounded-lg border border-red-200">
-        <p class="text-xs text-red-600 uppercase tracking-wide font-semibold mb-2">Balance Due</p>
-        <p class="text-3xl font-bold text-red-700">${{ balanceDue.toFixed(2) }}</p>
-      </div>
-
-      <!-- Active Subscriptions Card -->
-      <div class="p-4 bg-linear-to-br from-blue-50 to-blue-100 rounded-lg border border-blue-200">
-        <p class="text-xs text-blue-600 uppercase tracking-wide font-semibold mb-2">Active Plans</p>
-        <p class="text-3xl font-bold text-blue-700">{{ activeSubscriptionsCount }}</p>
-      </div>
-
-      <!-- Paid Subscriptions Card -->
-      <div class="p-4 bg-linear-to-br from-green-50 to-green-100 rounded-lg border border-green-200">
-        <p class="text-xs text-green-600 uppercase tracking-wide font-semibold mb-2">Paid Plans</p>
-        <p class="text-3xl font-bold text-green-700">{{ paidSubscriptionsCount }}</p>
-      </div>
-
-      <!-- Unpaid Subscriptions Card -->
-      <div class="p-4 bg-linear-to-br from-orange-50 to-orange-100 rounded-lg border border-orange-200">
-        <p class="text-xs text-orange-600 uppercase tracking-wide font-semibold mb-2">Unpaid Plans</p>
-        <p class="text-3xl font-bold text-orange-700">{{ unpaidSubscriptionsCount }}</p>
+  <section class="flex flex-col gap-4">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h2 class="text-lg font-bold text-gray-900">Carrier accounts</h2>
+      <div class="flex gap-2">
+        <button type="button" (click)="payBill(null)" class="btn-outline">Pay a bill</button>
+        <button type="button" (click)="addAccount()" class="btn-primary-action">+ Add account</button>
       </div>
     </div>
 
-    <!-- Subscriptions Section -->
-    <div class="flex flex-col gap-4">
-      <div class="flex items-center justify-between">
-        <h2 class="text-lg font-bold text-gray-900">Subscriptions</h2>
-        <div class="flex gap-2">
-          <button (click)="refresh()" class="px-3 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors flex items-center gap-2">
-            <lucide-icon name="refresh-cw" class="w-4 h-4"></lucide-icon>
-            Refresh
-          </button>
-          <button (click)="onOpenCreateModal()" class="px-3 py-2 text-sm font-medium text-white bg-primary rounded-lg hover:bg-primary-dark transition-colors flex items-center gap-2">
-            <lucide-icon name="plus" class="w-4 h-4"></lucide-icon>
-            Add Subscription
-          </button>
-        </div>
+    @if (subscriptions().length > 0) {
+      <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+        @for (s of subscriptions(); track s.id) {
+          <app-subscription-card [subscription]="s" (edit)="editAccount($event)" (pay)="payBill($event)" />
+        }
       </div>
+    } @else if (!loading()) {
+      <div class="rounded-lg border border-gray-200 bg-gray-50 p-8 text-center text-gray-600">
+        No carrier accounts yet. Add one to pay bills faster and get due-date reminders.
+      </div>
+    }
+  </section>
 
-      <!-- Subscriptions List -->
-      <div *ngIf="subscriptions().length > 0" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        <app-subscription-card 
-          *ngFor="let sub of subscriptions()" 
-          [subscription]="sub"
-          (edit)="onOpenEditModal($event)">
-        </app-subscription-card>
+  @if (payments().length > 0) {
+    <section class="flex flex-col gap-2">
+      <h2 class="text-lg font-bold text-gray-900">Recent bill payments</h2>
+      <div class="overflow-x-auto rounded-lg border border-gray-200 bg-white">
+        <table class="w-full text-left text-sm">
+          <thead class="bg-gray-50 text-xs text-gray-500">
+            <tr><th class="px-3 py-2">Date</th><th class="px-3 py-2">#</th><th class="px-3 py-2">Account</th><th class="px-3 py-2 text-right">Paid</th><th class="px-3 py-2">Confirmation</th><th></th></tr>
+          </thead>
+          <tbody class="divide-y divide-gray-100">
+            @for (p of payments(); track p.id) {
+              <tr [class.opacity-50]="p.status === 'Voided'">
+                <td class="px-3 py-2">{{ p.paid_at | date: 'MMM d, y' }}</td>
+                <td class="px-3 py-2">{{ p.receipt_number }}</td>
+                <td class="px-3 py-2">{{ p.carrier_name }} <span class="font-mono">{{ phone(p.account_number) }}</span></td>
+                <td class="px-3 py-2 text-right">{{ money(p.total_collected) }}</td>
+                <td class="px-3 py-2 font-mono">{{ p.status === 'Voided' ? 'Voided' : (p.confirmation_number || '—') }}</td>
+                <td class="px-3 py-2 text-right"><button type="button" class="text-primary hover:underline" (click)="printReceipt(p)">Print</button></td>
+              </tr>
+            }
+          </tbody>
+        </table>
       </div>
-
-      <!-- Empty State -->
-      <div *ngIf="subscriptions().length === 0" class="p-8 bg-gray-50 rounded-lg border border-gray-200 text-center">
-        <p class="text-gray-600 mb-4">No subscriptions found for this customer</p>
-        <button (click)="onOpenCreateModal()" class="px-4 py-2 text-sm font-medium text-white bg-primary rounded-lg hover:bg-primary-dark transition-colors">
-          Create First Subscription
-        </button>
-      </div>
-    </div>
-  </ng-container>
+    </section>
+  }
 </div>
 
-<!-- Create Subscription Modal -->
-<app-subscription-form-modal 
-  *ngIf="showCreateModal()"
-  mode="create"
-  [clientId]="client?.id"
-  (close)="onCloseModal()"
-  (submitted)="onSubscriptionSubmitted($event)">
-</app-subscription-form-modal>
+@if (showAccountForm(); as mode) {
+  <app-subscription-form-modal [mode]="mode" [clientId]="client?.id" [subscription]="editing()"
+    [defaultAccountNumber]="client?.phone_number" (close)="showAccountForm.set(null)" (submitted)="onAccountSaved()" />
+}
 
-<!-- Edit Subscription Modal -->
-<app-subscription-form-modal 
-  *ngIf="showEditModal()"
-  mode="edit"
-  [subscription]="selectedSubscription()"
-  (close)="onCloseModal()"
-  (submitted)="onSubscriptionSubmitted($event)">
-</app-subscription-form-modal>
+@if (showPayment()) {
+  <app-bill-payment-modal [account]="payingAccount()" [clientId]="client?.id" (close)="showPayment.set(false)" (submitted)="onPaid($event)" />
+}

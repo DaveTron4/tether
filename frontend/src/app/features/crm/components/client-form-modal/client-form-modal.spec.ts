@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { testProviders } from '../../../../../testing/providers';
 
 import { ClientFormModal } from './client-form-modal';
 
@@ -8,7 +9,8 @@ describe('ClientFormModal', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [ClientFormModal]
+      imports: [ClientFormModal],
+      providers: testProviders,
     })
     .compileComponents();
 

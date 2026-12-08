@@ -1,6 +1,10 @@
 import type { Response } from 'express';
 import type { AuthRequest } from '../models/authRequest.interface.js';
 import { pool } from '../config/database.js';
+import { encryptField, decryptField } from '../utils/crypto.js';
+
+// Passcodes are stored encrypted and decrypted only on the way out to staff
+const toDeviceResponse = (row: any) => ({ ...row, device_passcode: decryptField(row.device_passcode) });
 
 // Controller functions for managing client devices (The "Device Garage")
 
@@ -14,7 +18,7 @@ const getAllDevices = async (req: AuthRequest, res: Response) => {
             [req.user.tenant_id]
         );
         
-        res.status(200).json(result.rows);
+        res.status(200).json(result.rows.map(toDeviceResponse));
     } catch (err) {
         console.error('Error fetching all devices:', err);
         res.status(500).json({ error: 'Internal Server Error' });
@@ -36,7 +40,7 @@ const getDeviceById = async (req: AuthRequest, res: Response) => {
             return res.status(404).json({ error: 'Device not found' });
         }
 
-        res.status(200).json(result.rows[0]);
+        res.status(200).json(toDeviceResponse(result.rows[0]));
     } catch (err) {
         console.error('Error fetching device:', err);
         res.status(500).json({ error: 'Internal Server Error' });
@@ -58,7 +62,7 @@ const getDevicesByClientId = async (req: AuthRequest, res: Response) => {
             [client_id, req.user.tenant_id]
         );
 
-        res.status(200).json(result.rows);
+        res.status(200).json(result.rows.map(toDeviceResponse));
     } catch (err) {
         console.error('Error fetching devices for client:', err);
         res.status(500).json({ error: 'Internal Server Error' });
@@ -77,14 +81,20 @@ const createDevice = async (req: AuthRequest, res: Response) => {
             return res.status(400).json({ error: 'Client ID and Device Model are required' });
         }
 
+        // The client must belong to this store
+        const clientCheck = await pool.query('SELECT id FROM clients WHERE id = $1 AND tenant_id = $2', [client_id, req.user.tenant_id]);
+        if (clientCheck.rows.length === 0) {
+            return res.status(404).json({ error: 'Client not found' });
+        }
+
         const result = await pool.query(
             `INSERT INTO client_devices 
             (tenant_id, client_id, device_type, manufacturer, model, imei_serial, color, device_passcode) 
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
-            [req.user.tenant_id, client_id, device_type, manufacturer, model, imei_serial, color, device_passcode]
+            [req.user.tenant_id, client_id, device_type, manufacturer, model, imei_serial, color, encryptField(device_passcode)]
         );
 
-        res.status(201).json(result.rows[0]);
+        res.status(201).json(toDeviceResponse(result.rows[0]));
     } catch (err) {
         console.error('Error creating device:', err);
         res.status(500).json({ error: 'Internal Server Error' });
@@ -108,14 +118,14 @@ const updateDevice = async (req: AuthRequest, res: Response) => {
                 color = COALESCE($5, color),
                 device_passcode = COALESCE($6, device_passcode)
             WHERE id = $7 AND tenant_id = $8 RETURNING *`,
-            [device_type, manufacturer, model, imei_serial, color, device_passcode, id, req.user.tenant_id]
+            [device_type, manufacturer, model, imei_serial, color, encryptField(device_passcode), id, req.user.tenant_id]
         );
 
         if (result.rows.length === 0) {
             return res.status(404).json({ error: 'Device not found' });
         }
 
-        res.status(200).json(result.rows[0]);
+        res.status(200).json(toDeviceResponse(result.rows[0]));
     } catch (err) {
         console.error('Error updating device:', err);
         res.status(500).json({ error: 'Internal Server Error' });

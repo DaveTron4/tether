@@ -1,67 +1,96 @@
-<div class="flex flex-col lg:flex-row gap-6 items-start">
-    <!-- Personal Information Card -->
-        <div class="flex flex-col gap-4 p-6 bg-white rounded-lg shadow border border-gray-200 w-full lg:w-80 lg:shrink-0">
-            <div class="flex flex-row items-stretch gap-4">
-                <div class="aspect-square rounded-full bg-primary-light text-primary flex items-center justify-center font-bold text-xl">
-                    {{ client?.full_name?.slice(0,2)?.toUpperCase() }}
-                </div>
-                <div class="flex flex-col gap-1 flex-1">
-                    <h1 class="text-xl font-bold text-gray-900">{{ client?.full_name }}</h1>
-                    <div class="flex flex-row gap-1">
-                        <lucide-icon name="phone" class="w-4 h-4 text-gray-400 inline-block mr-1"></lucide-icon>
-                        <p class="text-sm text-gray-500">{{ client?.phone_number }}</p>
-                    </div>
-                    <div class="flex flex-row gap-1">
-                        <lucide-icon name="mail" class="w-4 h-4 text-gray-400 inline-block mr-1"></lucide-icon>
-                        <p class="text-sm text-gray-500">{{ client?.email }}</p>
-                    </div>
-                </div>
-            </div>
-            <hr class="border-gray-200">
-            <div class="flex flex-col gap-4">
-                <!-- Balance Due Section -->
-                <div class="grid grid-cols-2 gap-4">
-                    <div class="flex flex-col gap-1">
-                        <p class="text-xs text-gray-500 uppercase tracking-wide font-semibold">Balance Due</p>
-                        <div *ngIf="loading" class="text-sm text-gray-400">Loading...</div>
-                        <div *ngIf="!loading && summary" class="text-2xl font-bold text-red-600">${{ summary.balanceDue.toFixed(2) }}</div>
-                        <div *ngIf="!loading && !summary" class="text-sm text-gray-400">—</div>
-                    </div>
-
-                    <!-- Lifetime Value Section -->
-                    <div class="flex flex-col gap-1">
-                        <p class="text-xs text-gray-500 uppercase tracking-wide font-semibold">Lifetime Value</p>
-                        <div *ngIf="loading" class="text-sm text-gray-400">Loading...</div>
-                        <div *ngIf="!loading && summary" class="text-2xl font-bold text-green-600">${{ summary.lifetimeValue.toFixed(2) }}</div>
-                        <div *ngIf="!loading && !summary" class="text-sm text-gray-400">—</div>
-                    </div>
-                </div>
-
-                <!-- Quick Stats -->
-                <div *ngIf="summary" class="flex flex-row gap-4 pt-2 border-t border-gray-200">
-                    <div class="flex flex-col gap-1">
-                        <p class="text-xs text-gray-500">Active Plans</p>
-                        <p class="text-lg font-semibold text-gray-900">{{ summary.activeSubscriptions }}</p>
-                    </div>
-                    <div class="flex flex-col gap-1">
-                        <p class="text-xs text-gray-500">Repairs</p>
-                        <p class="text-lg font-semibold text-gray-900">{{ summary.totalRepairs }}</p>
-                    </div>
+<div class="flex flex-col lg:flex-row gap-5 items-start">
+    <!-- Who the customer is, what they owe, and what to do next -->
+        <div class="panel flex flex-col gap-5 w-full lg:w-80 lg:shrink-0">
+            <div class="flex items-center gap-4">
+                <span class="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-primary-light text-lg font-bold text-primary-ink" aria-hidden="true">{{ initials() }}</span>
+                <div class="min-w-0">
+                    <h1 class="text-xl font-bold leading-tight text-ink">{{ client?.full_name }}</h1>
+                    @if (client?.phone_number) {
+                        <a [href]="'tel:' + client?.phone_number" class="mt-1 flex items-center gap-2 text-ink-2 hover:text-primary"><lucide-icon name="phone" [size]="16" />{{ phone(client?.phone_number) }}</a>
+                    }
+                    @if (client?.email) {
+                        <p class="mt-0.5 flex min-w-0 items-center gap-2 text-sm text-muted"><lucide-icon name="mail" [size]="16" class="shrink-0" /><span class="truncate">{{ client?.email }}</span></p>
+                    }
                 </div>
             </div>
 
-            <hr class="border-gray-200">
-
-            <!-- Quick Actions -->
+            <!-- What to do next -->
             <div class="flex flex-col gap-2">
-                <p class="text-xs text-gray-500 uppercase tracking-wide font-semibold">Quick Actions</p>
-                <button type="button" class="w-full px-3 py-2 text-sm font-medium text-white bg-primary rounded-lg hover:bg-primary-dark transition-colors">
-                    New Repair Ticket
-                </button>
-                <button type="button" class="w-full px-3 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors">
-                    Edit Client
-                </button>
+                @if (canRepairs()) {
+                    <button type="button" class="btn-primary-action w-full" (click)="showRepair.set(true)"><lucide-icon name="wrench" [size]="20" />New repair</button>
+                }
+                <a routerLink="/checkout" class="btn-outline w-full"><lucide-icon name="shopping-cart" [size]="20" />Sell something</a>
+                @if (isAdmin()) {
+                    <button type="button" class="btn-quiet w-full" (click)="showEdit.set(true)"><lucide-icon name="pencil" [size]="18" />Edit customer</button>
+                }
             </div>
+
+            <div class="grid grid-cols-2 gap-3 border-t border-line pt-4">
+                <div>
+                    <p class="text-sm font-semibold text-ink-2">Owes the store</p>
+                    @if (loading) { <p class="text-muted">Loading…</p> }
+                    @else if (summary) {
+                        <p class="money text-2xl font-bold" [class.text-red-700]="summary.balanceDue > 0" [class.text-ink]="summary.balanceDue <= 0">{{ money(summary.balanceDue) }}</p>
+                    } @else { <p class="text-muted">—</p> }
+                </div>
+                <div>
+                    <p class="text-sm font-semibold text-ink-2">Spent here</p>
+                    @if (loading) { <p class="text-muted">Loading…</p> }
+                    @else if (summary) { <p class="money text-2xl font-bold text-ink">{{ money(summary.lifetimeValue) }}</p> }
+                    @else { <p class="text-muted">—</p> }
+                </div>
+                @if (summary) {
+                    <div>
+                        <p class="text-sm text-muted">Carrier accounts</p>
+                        <p class="text-lg font-semibold text-ink">{{ summary.activeSubscriptions }}</p>
+                    </div>
+                    <div>
+                        <p class="text-sm text-muted">Repairs</p>
+                        <p class="text-lg font-semibold text-ink">{{ summary.totalRepairs }}</p>
+                    </div>
+                }
+            </div>
+
+            @if (client?.notes) {
+                <div class="border-t border-line pt-4">
+                    <p class="text-sm font-semibold text-ink-2">Notes</p>
+                    <p class="mt-1 whitespace-pre-line text-sm text-ink">{{ client?.notes }}</p>
+                </div>
+            }
+
+            <hr class="border-line">
+
+            <!-- Reminder consent and what was sent -->
+            <div class="flex flex-col gap-2" data-testid="client-reminders">
+                <p class="text-sm font-semibold text-ink-2">Email reminders</p>
+                @if (client?.email_opt_in) {
+                    <p class="text-sm text-green-700">On{{ client?.email_opt_in_at ? ' since ' + (client?.email_opt_in_at | date: 'MMM d, y') : '' }}</p>
+                    @if (!client?.email) { <p class="text-xs text-amber-700">No email address saved, so nothing can be sent.</p> }
+                    <button type="button" class="self-start text-sm text-gray-600 underline" [disabled]="savingConsent" (click)="setConsent(false)">Turn off</button>
+                } @else {
+                    <p class="text-sm text-gray-600">
+                        Off{{ client?.consent_source === 'unsubscribe_link' ? ': the customer unsubscribed from an email' : '' }}
+                    </p>
+                    @if (!client?.email) {
+                        <input type="email" class="w-full text-sm" placeholder="Customer's email" [value]="newEmail" (input)="newEmail = $any($event.target).value" />
+                    }
+                    <button type="button" class="btn-outline self-start" [disabled]="savingConsent" (click)="setConsent(true)">Customer agreed</button>
+                    <p class="text-xs text-gray-500">Bill due dates and repairs ready for pickup. Ask the customer first.</p>
+                }
+                @if (consentError) { <p class="text-xs text-red-600">{{ consentError }}</p> }
+                @if (reminders.length) {
+                    <ul class="text-xs text-gray-600 space-y-1 mt-1">
+                        @for (n of reminders; track n.id) {
+                            <li>
+                                <span [class.text-red-600]="n.status === 'failed'">{{ labels[n.kind] }}</span>
+                                · {{ (n.sent_at || n.created_at) | date: 'MMM d, h:mm a' }}
+                                @if (n.status === 'failed') { <span class="text-red-600">(failed)</span> }
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+
     </div>
 
     <!-- Client Tabs -->
@@ -69,3 +98,10 @@
         <app-client-tabs [client]="client"></app-client-tabs>
     </div>
 </div>
+
+@if (showEdit() && client) {
+    <app-client-edit-modal [client]="client" (close)="showEdit.set(false)" (saved)="onEdited($event)" />
+}
+@if (showRepair() && client?.id) {
+    <app-repair-form-modal [clientId]="client!.id!" (close)="showRepair.set(false)" (submitted)="onRepairCreated($event)" />
+}

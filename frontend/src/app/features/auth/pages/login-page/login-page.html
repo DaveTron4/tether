@@ -1,29 +1,35 @@
-<div class="card">
-
-    <h2 class="text-2xl font-bold mb-4">Login</h2>
-
-
-    <div class="card-content">
-        <form class="login-form flex flex-col gap-4" [formGroup]="loginForm" (ngSubmit)="onSubmit()">
-            <div class="input-group flex flex-col">
-                <label for="username">Username:</label>
-                <input id="username" placeholder="Enter your username" type="text" formControlName="username" />
-            </div>
-        
-            <div class="input-group flex flex-col">
-                <label for="password">Password:</label>
-                <input id="password" placeholder="Enter your password" type="password" formControlName="password" />
-            </div>
-        
-            <button class = "btn-primary" type="submit">Login</button>
-        </form>         
+<div class="w-full max-w-md">
+    <div class="mb-6 flex flex-col items-center text-center">
+        <app-store-mark [name]="'T'" [size]="56" />
+        <h1 class="mt-4 text-[1.75rem] font-bold leading-tight text-ink">Welcome back</h1>
+        <p class="mt-1 text-muted">Log in to open your store's register.</p>
     </div>
 
-    <!-- <div class="card-footer mt-4 text-center">
-        <p>Don't have an account? <a class="text-primary hover:underline hover:cursor-pointer" routerLink="/register">Register here</a></p>
-    </div> -->
+    <div class="panel p-6 sm:p-8">
+        <form class="flex flex-col gap-5" [formGroup]="loginForm" (ngSubmit)="onSubmit()">
+            <label class="field" for="storeId">Store ID
+                <input id="storeId" placeholder="e.g. mainstreet" type="text" formControlName="storeId"
+                       autocapitalize="none" autocomplete="organization" spellcheck="false" />
+                <span class="text-sm font-normal text-muted">The short name your store signed up with.</span>
+            </label>
 
-    <div class="card-footer mt-4 text-center">
-        <p>Don't have a store yet? <a class="text-primary hover:underline hover:cursor-pointer" routerLink="/pricing">View Plans</a></p>
+            <label class="field" for="username">Username
+                <input id="username" type="text" formControlName="username" autocapitalize="none" autocomplete="username" />
+            </label>
+
+            <label class="field" for="password">Password
+                <input id="password" type="password" formControlName="password" autocomplete="current-password" />
+            </label>
+
+            @if (errorMessage()) {
+                <p class="alert-error" role="alert">{{ errorMessage() }}</p>
+            }
+
+            <button class="btn-primary-action w-full text-base" type="submit" [disabled]="submitting()">
+                {{ submitting() ? 'Logging in…' : 'Log in' }}
+            </button>
+        </form>
     </div>
+
+    <p class="mt-6 text-center text-ink-2">New to Tether? <a class="font-semibold" routerLink="/pricing">See the plans</a></p>
 </div>

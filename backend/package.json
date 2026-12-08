@@ -5,9 +5,17 @@
   "main": "index.js",
   "scripts": {
     "build": "tsc",
-    "start": "node ./src/index.js",
+    "start": "node ./dist/index.js",
     "dev": "nodemon",
-    "db:reset": "tsx ./src/config/reset.ts"
+    "test": "tsx --test 'src/**/*.test.ts'",
+    "db:migrate": "tsx ./src/db/migrate.cli.ts",
+    "db:migrate:prod": "node ./dist/db/migrate.cli.js",
+    "db:reset": "tsx ./src/db/reset.ts",
+    "store:create": "tsx ./src/scripts/createStore.ts",
+    "store:create:prod": "node ./dist/scripts/createStore.js",
+    "reminders:run": "tsx ./src/scripts/runReminders.ts",
+    "reminders:run:prod": "node ./dist/scripts/runReminders.js",
+    "test:api": "node test/api/repairs.api.mjs && node test/api/billPayments.api.mjs && node test/api/checkout.api.mjs && node test/api/endOfDay.api.mjs && node test/api/reminders.api.mjs && node test/api/dashboard.api.mjs && node test/api/barcodes.api.mjs"
   },
   "keywords": [],
   "author": "",
@@ -18,7 +26,10 @@
     "cors": "^2.8.5",
     "dotenv": "^17.2.3",
     "express": "^5.2.1",
+    "express-rate-limit": "^8.7.5",
+    "helmet": "^8.3.0",
     "jsonwebtoken": "^9.0.3",
+    "nodemailer": "^10.6.4",
     "pg": "^8.17.2",
     "stripe": "^20.4.1"
   },
@@ -28,6 +39,7 @@
     "@types/express": "^5.0.6",
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^25.0.9",
+    "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.16.0",
     "nodemon": "^3.1.11",
     "ts-node": "^10.9.2",

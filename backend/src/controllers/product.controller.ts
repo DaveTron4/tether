@@ -1,119 +1,55 @@
-import type { Response } from 'express';
-import type { AuthRequest } from '../models/authRequest.interface.js';
-import { pool } from '../config/database.js';
+import { inTransaction, idParam } from '../utils/transaction.js';
+import * as products from '../services/product.service.js';
 
-// Controller functions for managing products
+// Inventory: products, stock, and phones tracked by IMEI. The rules live in services/product.service.ts.
 
-// Get all products
-const getAllProducts = async (req: AuthRequest, res: Response) => {
-  try {
-        if (!req.user) return res.status(401).json({ error: 'Unauthorized' });
-        const result = await pool.query('SELECT * FROM products WHERE tenant_id = $1 ORDER BY id ASC', [req.user.tenant_id]);
-        res.status(200).json(result.rows);
-    } catch (err) {
-        console.error('Error fetching products:', err);
-        res.status(500).json({ error: 'Internal Server Error' });
-    }
-};
+// GET /api/products?q=&category=&low_stock=true&include_inactive=true
+const getAllProducts = inTransaction((db, actor, req) => products.listProducts(db, actor.tenantId, req.query));
 
-// Get a single product by ID
-const getProductById = async (req: AuthRequest, res: Response) => {
-    try {
-        if (!req.user) return res.status(401).json({ error: 'Unauthorized' });
-        const { id } = req.params;
-        const result = await pool.query('SELECT * FROM products WHERE id = $1 AND tenant_id = $2', [id, req.user.tenant_id]);
-        
-        if (result.rows.length === 0) {
-            return res.status(404).json({ error: 'Product not found' });
-        }
+// GET /api/products/lookup?code=  — what a scanned code is (IMEI in stock, barcode...)
+const lookup = inTransaction((db, actor, req) => products.lookupCode(db, actor.tenantId, req.query['code']));
 
-        res.status(200).json(result.rows[0]);
-    } catch (err) {
-        console.error('Error fetching product:', err);
-        res.status(500).json({ error: 'Internal Server Error' });
-    }
-};
+// GET /api/products/:id
+const getProductById = inTransaction((db, actor, req) => products.getProduct(db, actor.tenantId, idParam(req)));
 
-// Create new product
-const createProduct = async (req: AuthRequest, res: Response) => {
-    try {
-        if (!req.user) return res.status(401).json({ error: 'Unauthorized' });
-        const { name, barcode, category, is_generic, price, cost, stock, stock_quantity, min_stock_level, properties } = req.body;
+// POST /api/products  (admins)
+const createProduct = inTransaction((db, actor, req) => products.createProduct(db, actor.tenantId, req.body), 201);
 
-        // Validate required fields
-        if (!name || !barcode || !price) {
-            return res.status(400).json({ error: 'Missing required fields' });
-        }
+// PUT /api/products/:id  (admins)
+const updateProductById = inTransaction((db, actor, req) => products.updateProduct(db, actor.tenantId, idParam(req), req.body));
 
-        // Validate bar code uniqueness
-        const barcodeCheck = await pool.query('SELECT * FROM products WHERE barcode = $1', [barcode]);
-        if (barcodeCheck.rows.length > 0) {
-            return res.status(400).json({ error: 'Barcode already exists' });
-        }
+// DELETE /api/products/:id  (admins) — archives it
+const deleteProductById = inTransaction((db, actor, req) => products.archiveProduct(db, actor.tenantId, idParam(req)));
 
-        const result = await pool.query(
-            'INSERT INTO products (tenant_id, name, barcode, category, is_generic, price, cost, stock_quantity, min_stock_level, properties) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *',
-            [req.user.tenant_id, name, barcode, category, is_generic, price, cost || 0, stock_quantity ?? stock ?? 0, min_stock_level || 5, properties || {}]
-        );
-        res.status(201).json(result.rows[0]);
-    } catch (err) {
-        console.error('Error creating product:', err);
-        res.status(500).json({ error: 'Internal Server Error' });
-    }
-};
+// POST /api/products/:id/barcode  (admins) — gives a product without a barcode the store's next own code
+const makeBarcode = inTransaction((db, actor, req) => products.assignStoreBarcode(db, actor.tenantId, idParam(req)));
 
-// Delete product by ID
-const deleteProductById = async (req: AuthRequest, res: Response) => {
-    try {
-        const { id } = req.params;
-        if (!req.user) return res.status(401).json({ error: 'Unauthorized' });
-        const result = await pool.query('DELETE FROM products WHERE id = $1 AND tenant_id = $2 RETURNING *', [id, req.user.tenant_id]);
-        if (result.rows.length === 0) {
-            return res.status(404).json({ error: 'Product not found' });
-        }
-        res.status(200).json({ message: 'Product deleted successfully' });
-    } catch (err) {
-        console.error('Error deleting product:', err);
-        res.status(500).json({ error: 'Internal Server Error' });
-    }
-};
+// POST /api/products/:id/stock  { add } or { set_quantity }  (admins)
+const adjustStock = inTransaction((db, actor, req) => products.adjustStock(db, actor.tenantId, idParam(req), req.body));
 
-// Update product by ID
-const updateProductById = async (req: AuthRequest, res: Response) => {
-    try {
-        const { id } = req.params;
-        const { name, barcode, category, is_generic, price, cost, stock, stock_quantity, min_stock_level, properties } = req.body;
-        if (!req.user) return res.status(401).json({ error: 'Unauthorized' });
-        const result = await pool.query(
-            `UPDATE products 
-             SET name = COALESCE($1, name),
-                    barcode = COALESCE($2, barcode),
-                    category = COALESCE($3, category),
-                    is_generic = COALESCE($4, is_generic),
-                    price = COALESCE($5, price),
-                    cost = COALESCE($6, cost),
-                    stock_quantity = COALESCE($7, stock_quantity),
-                    min_stock_level = COALESCE($8, min_stock_level),
-                    properties = COALESCE($9, properties)
-                WHERE id = $10 AND tenant_id = $11
-                RETURNING *`,
-            [name, barcode, category, is_generic, price, cost, stock_quantity ?? stock, min_stock_level, properties, id, req.user.tenant_id]
-        );
+// GET /api/products/:id/units?status=in_stock|sold|removed
+const listUnits = inTransaction((db, actor, req) => products.listUnits(db, actor.tenantId, idParam(req), req.query['status']));
 
-        if (result.rows.length === 0) {
-            return res.status(404).json({ error: 'Product not found' });
-        }
-        res.status(200).json(result.rows[0]);
-    } catch (err) {
-        console.error('Error updating product:', err);
-        res.status(500).json({ error: 'Internal Server Error' });
-    }
-};
+// POST /api/products/:id/units  { imeis: [], condition, carrier_lock, color, storage, cost, price }  (admins)
+const receiveUnits = inTransaction((db, actor, req) => products.receiveUnits(db, actor, idParam(req), req.body), 201);
+
+// PUT /api/products/units/:unitId  (admins)
+const updateUnit = inTransaction((db, actor, req) => products.updateUnit(db, actor.tenantId, idParam(req, 'unitId'), req.body));
+
+// POST /api/products/units/:unitId/remove  { reason }  (admins)
+const removeUnit = inTransaction((db, actor, req) => products.removeUnit(db, actor.tenantId, idParam(req, 'unitId'), req.body));
 
 export default {
     getAllProducts,
+    lookup,
     getProductById,
     createProduct,
+    updateProductById,
     deleteProductById,
-    updateProductById
+    adjustStock,
+    makeBarcode,
+    listUnits,
+    receiveUnits,
+    updateUnit,
+    removeUnit,
 };

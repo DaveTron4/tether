@@ -1,280 +1,398 @@
 @import "tailwindcss";
 @source "../../**/*.html";
 @source "../../**/*.ts";
-@custom-variant dark (&:where([data-theme="dark"], data-theme="dark") *);
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
-/* ========= */
-/* Dark Mode */
-/* ========= */
-@theme dark {
-    /* Define Colors */
-    --color-primary: #3b82f6;
-    --color-secondary: #ec4899;
-    --color-dark: #1f2937;
+/* ==========================================================================
+   Tether design tokens  (see docs/DESIGN.md)
+   --------------------------------------------------------------------------
+   Every color comes from a CSS variable so that:
+     * light and dark mode swap one set of values ([data-theme="dark"] on <html>)
+     * each store can choose its own three colors (BrandingService sets
+       --brand-primary / --brand-accent / --brand-alert on <html>)
+   Tailwind's gray, white and red/blue scales are mapped onto these tokens, so
+   classes like bg-white, text-gray-600 and bg-red-50 follow the theme too.
+   ========================================================================== */
 
-    /* Define Fonts */
-    --font-display: "Satoshi", "sans-serif";
-    
-    /* Define Spacing or Breakpoints */
+:root {
+    color-scheme: light;
+
+    /* The store's palette (defaults; replaced per store at runtime) */
+    --brand-primary: #1E8BF0;     /* actions, links, the current page */
+    --brand-accent: #DEF01D;      /* "needs attention" highlight, always with dark text */
+    --brand-alert: #F0281D;       /* overdue, short, errors, delete */
+    --brand-on-primary: #FFFFFF;  /* text on the primary color (set from its lightness) */
+    --brand-on-accent: #17260A;
+
+    /* Surfaces and text */
+    --canvas: #EEF1F5;            /* page background, a cool light gray */
+    --surface: #FFFFFF;           /* cards, panels, inputs */
+    --surface-2: #F5F7FA;         /* table headers, hover, quiet fills */
+    --surface-3: #E7EBF0;         /* pressed, chips */
+    --line: #DCE2EA;
+    --line-strong: #C3CCD8;
+    --ink: #13233A;               /* main text: a deep navy, not black */
+    --ink-2: #33455E;
+    --muted: #5A6B81;             /* secondary text (4.9:1 on white) */
+    --success: #138A4B;
+    --success-tint: #E3F5EA;
+    --warning: #9A5B00;
+    --warning-tint: #FFF2D6;
+    --shadow-card: 0 1px 2px rgba(19, 35, 58, 0.08), 0 0 0 1px rgba(19, 35, 58, 0.04);
+    --shadow-float: 0 12px 32px rgba(19, 35, 58, 0.16), 0 2px 6px rgba(19, 35, 58, 0.08);
+
+    /* Gray scale (Tailwind's gray-* classes) */
+    --g-50: #F5F7FA;  --g-100: #EDF0F4; --g-200: #DCE2EA; --g-300: #C3CCD8; --g-400: #95A3B5;
+    --g-500: #6B7B90; --g-600: #5A6B81; --g-700: #3F516A; --g-800: #283A52; --g-900: #13233A; --g-950: #0B1726;
+}
+
+[data-theme="dark"] {
+    color-scheme: dark;
+    --brand-on-accent: #17260A;
+
+    --canvas: #0E1621;
+    --surface: #16212F;
+    --surface-2: #1C2939;
+    --surface-3: #243447;
+    --line: #2A3B50;
+    --line-strong: #3A4E66;
+    --ink: #E9EEF5;
+    --ink-2: #C9D3E0;
+    --muted: #9AA9BC;
+    --success: #4CC985;
+    --success-tint: #12301F;
+    --warning: #F2B54B;
+    --warning-tint: #33270F;
+    --shadow-card: 0 0 0 1px rgba(255, 255, 255, 0.04);
+    --shadow-float: 0 16px 40px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.06);
+
+    /* Inverted gray scale: light text on dark surfaces */
+    --g-50: #1C2939;  --g-100: #223143; --g-200: #2A3B50; --g-300: #3A4E66; --g-400: #61758E;
+    --g-500: #8496AC; --g-600: #9AA9BC; --g-700: #B7C3D2; --g-800: #D3DCE7; --g-900: #E9EEF5; --g-950: #F5F8FB;
+}
+
+@theme inline {
+    --spacing: 0.25rem;
+    --font-display: "Atkinson Hyperlegible Next Variable", "Atkinson Hyperlegible Next", ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+    --font-sans: var(--font-display);
+
+    /* Brand */
+    --color-primary: var(--brand-primary);
+    --color-primary-hover: color-mix(in oklab, var(--brand-primary) 84%, black);
+    --color-primary-dark: color-mix(in oklab, var(--brand-primary) 84%, black);
+    --color-primary-light: color-mix(in oklab, var(--brand-primary) 13%, var(--surface));
+    --color-primary-ink: color-mix(in oklab, var(--brand-primary) 70%, var(--ink));
+    --color-on-primary: var(--brand-on-primary);
+    --color-accent: var(--brand-accent);
+    --color-accent-soft: color-mix(in oklab, var(--brand-accent) 35%, var(--surface));
+    --color-on-accent: var(--brand-on-accent);
+    --color-alert: var(--brand-alert);
+    --color-secondary: var(--brand-accent);
+    --color-secondary-hover: color-mix(in oklab, var(--brand-accent) 85%, black);
+
+    /* Surfaces and text */
+    --color-canvas: var(--canvas);
+    --color-surface: var(--surface);
+    --color-surface-2: var(--surface-2);
+    --color-surface-3: var(--surface-3);
+    --color-line: var(--line);
+    --color-line-strong: var(--line-strong);
+    --color-ink: var(--ink);
+    --color-ink-2: var(--ink-2);
+    --color-muted: var(--muted);
+    --color-success: var(--success);
+    --color-success-tint: var(--success-tint);
+    --color-warning: var(--warning);
+    --color-warning-tint: var(--warning-tint);
+
+    /* Older names still used by some screens */
+    --color-background: var(--canvas);
+    --color-card-white: var(--surface);
+    --color-card-darker: var(--surface-2);
+    --color-text-main: var(--ink);
+    --color-text-muted: var(--muted);
+
+    /* Tailwind scales mapped onto the theme */
+    --color-white: var(--surface);
+    --color-gray-50: var(--g-50);   --color-gray-100: var(--g-100); --color-gray-200: var(--g-200);
+    --color-gray-300: var(--g-300); --color-gray-400: var(--g-400); --color-gray-500: var(--g-500);
+    --color-gray-600: var(--g-600); --color-gray-700: var(--g-700); --color-gray-800: var(--g-800);
+    --color-gray-900: var(--g-900); --color-gray-950: var(--g-950);
+    --color-slate-100: var(--g-100); --color-slate-200: var(--g-200); --color-slate-600: var(--g-600);
+
+    /* Red = the store's alert color */
+    --color-red-50: color-mix(in oklab, var(--brand-alert) 9%, var(--surface));
+    --color-red-100: color-mix(in oklab, var(--brand-alert) 15%, var(--surface));
+    --color-red-200: color-mix(in oklab, var(--brand-alert) 32%, var(--surface));
+    --color-red-300: color-mix(in oklab, var(--brand-alert) 50%, var(--surface));
+    --color-red-500: var(--brand-alert);
+    --color-red-600: color-mix(in oklab, var(--brand-alert) 85%, var(--ink));
+    --color-red-700: color-mix(in oklab, var(--brand-alert) 72%, var(--ink));
+    --color-red-800: color-mix(in oklab, var(--brand-alert) 60%, var(--ink));
+
+    /* Blue = the store's primary color */
+    --color-blue-50: color-mix(in oklab, var(--brand-primary) 9%, var(--surface));
+    --color-blue-200: color-mix(in oklab, var(--brand-primary) 32%, var(--surface));
+    --color-blue-600: var(--brand-primary);
+    --color-blue-700: color-mix(in oklab, var(--brand-primary) 72%, var(--ink));
+    --color-blue-800: color-mix(in oklab, var(--brand-primary) 60%, var(--ink));
+
+    /* Green = done / paid / over; amber = waiting / warning */
+    --color-green-50: var(--success-tint);
+    --color-green-100: var(--success-tint);
+    --color-green-200: color-mix(in oklab, var(--success) 35%, var(--surface));
+    --color-green-500: var(--success);
+    --color-green-600: var(--success);
+    --color-green-700: color-mix(in oklab, var(--success) 85%, var(--ink));
+    --color-green-800: color-mix(in oklab, var(--success) 70%, var(--ink));
+    --color-amber-50: var(--warning-tint);
+    --color-amber-100: var(--warning-tint);
+    --color-amber-200: color-mix(in oklab, var(--warning) 35%, var(--surface));
+    --color-amber-700: var(--warning);
+    --color-amber-800: color-mix(in oklab, var(--warning) 85%, var(--ink));
+    --color-amber-900: color-mix(in oklab, var(--warning) 70%, var(--ink));
+    --color-yellow-50: var(--warning-tint);
+    --color-purple-50: color-mix(in oklab, #7C4DDB 10%, var(--surface));
+    --color-purple-200: color-mix(in oklab, #7C4DDB 32%, var(--surface));
+    --color-purple-700: color-mix(in oklab, #7C4DDB 75%, var(--ink));
+
+    --radius-card: 14px;
+    --radius-control: 10px;
+    --shadow-card: var(--shadow-card);
+    --shadow-float: var(--shadow-float);
+
     --spacing-128: 32rem;
     --breakpoint-3xl: 1920px;
 }
 
-/* ===========*/
-/* Light Mode */
-/* ========== */
-@theme {
-    /* Base spacing unit - required for p-*, m-*, gap-* utilities */
-    --spacing: 0.25rem;
-    
-    /* --- Primary (Deep Purple) --- */
-    --color-primary: #454796;
-    --color-primary-hover: #37397a; /* 10% Darker for hover */
-    --color-primary-light: #e0e0fc; /* Very light purple for backgrounds */
-
-    /* --- Secondary (Gold) --- */
-    --color-secondary: #CCAF2B;
-    --color-secondary-hover: #a38c22;
-    
-    /* --- Accent (Electric Blue) --- */
-    --color-accent: #1E22EB;
-    --color-accent-hover: #1619ad;
-
-    /* --- Backgrounds & Surfaces --- */
-    --color-background: #F3F3F3; /* Your Main BG */
-    
-    /* Cards */
-    --color-card-white: #ffffff;
-    --color-card-darker: #e5e5e5; 
-    
-    --color-text-main: #1f2937;
-    --color-text-muted: #6b7280;
-
-    /* --- Fonts --- */
-    --font-display: "Inter", "sans-serif";
-
-    /* Define Spacing or Breakpoints */
-    --spacing-128: 32rem;
-    --breakpoint-3xl: 1920px;    
-}
-
+/* ==========================================================================
+   Base
+   ========================================================================== */
 @layer base {
+    html {
+        /* 16px base: comfortable for everyone at the counter */
+        font-size: 100%;
+        -webkit-text-size-adjust: 100%;
+    }
     body {
-        @apply bg-background text-text-main font-display;
+        @apply bg-canvas text-ink font-display antialiased;
+        font-size: 1rem;
+        line-height: 1.5;
     }
-    
-    /* Global Link Styles */
+    h1, h2, h3 { @apply text-ink; letter-spacing: -0.01em; }
+
     a {
-        @apply text-primary hover:text-primary-hover transition-colors duration-200 hover:cursor-pointer;
+        @apply text-primary-ink transition-colors duration-150 hover:cursor-pointer;
+    }
+    a:hover { @apply text-primary; }
+
+    /* Form controls: big enough to hit and read */
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select {
+        @apply rounded-[10px] border border-line-strong bg-surface px-3 py-2 text-ink;
+        min-height: 2.75rem;
+    }
+    input::placeholder, textarea::placeholder { color: var(--muted); opacity: 0.85; }
+    input:focus, textarea:focus, select:focus {
+        @apply outline-none border-primary;
+        box-shadow: 0 0 0 3px color-mix(in oklab, var(--brand-primary) 28%, transparent);
+    }
+    input[type="checkbox"], input[type="radio"] {
+        accent-color: var(--brand-primary);
+        width: 1.15rem;
+        height: 1.15rem;
+    }
+    input:disabled, select:disabled, textarea:disabled { @apply bg-surface-2 text-muted; }
+
+    button { @apply hover:cursor-pointer; }
+    button:disabled { @apply opacity-50 cursor-not-allowed; }
+
+    /* Visible keyboard focus everywhere */
+    :focus-visible {
+        outline: 3px solid color-mix(in oklab, var(--brand-primary) 70%, transparent);
+        outline-offset: 2px;
     }
 
-    /* Form Elements */
-    input, textarea, select {
-        @apply border border-gray-300 rounded px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary;
-    }
+    /* Money and counts line up */
+    .tabular, td, .money { font-variant-numeric: tabular-nums; }
 
-    button {
-        @apply hover:cursor-pointer;
+    table th { @apply font-semibold; }
+
+    @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
     }
 }
 
-/* Custom Component Styles */
+/* ==========================================================================
+   Components
+   ========================================================================== */
 @layer components {
-    /* Primary Button Standard */
-    .btn-primary {
-        @apply bg-primary text-white px-6 py-2 rounded-lg font-medium;
-        @apply hover:bg-primary-hover transition-colors duration-200 hover:cursor-pointer;
-        @apply active:scale-95 transform; /* Subtle click effect */
+    /* ---------- Buttons ---------- */
+    .btn-primary-action, .btn-primary, .btn-accent {
+        @apply inline-flex items-center justify-center gap-2 rounded-[10px] bg-primary px-4 text-[0.95rem] font-semibold text-on-primary;
+        @apply hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50 transition-colors duration-150;
+        min-height: 2.75rem;
+    }
+    .btn-outline {
+        @apply inline-flex items-center justify-center gap-2 rounded-[10px] border border-line-strong bg-surface px-4 text-[0.95rem] font-semibold text-ink-2;
+        @apply hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50 transition-colors duration-150;
+        min-height: 2.75rem;
+    }
+    .btn-quiet {
+        @apply inline-flex items-center justify-center gap-2 rounded-[10px] bg-surface-3 px-4 text-[0.95rem] font-semibold text-ink-2;
+        @apply hover:bg-line disabled:opacity-50 transition-colors duration-150;
+        min-height: 2.75rem;
+    }
+    .btn-danger-outline {
+        @apply inline-flex items-center justify-center gap-2 rounded-[10px] border border-red-300 bg-surface px-4 text-[0.95rem] font-semibold text-red-700;
+        @apply hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50;
+        min-height: 2.75rem;
     }
     .btn-secondary {
-        @apply bg-secondary text-white px-4 py-2 rounded hover:bg-secondary-hover hover:cursor-pointer;
-    }
-    .btn-accent {
-        @apply bg-accent text-white px-4 py-2 rounded hover:bg-accent-hover hover:cursor-pointer;
+        @apply inline-flex items-center justify-center rounded-[10px] bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-secondary-hover;
     }
 
-    .card {
-        /* Layout & Spacing */
-        @apply p-6 h-1/2 rounded-xl border border-gray-200;
-        
-        /* Coloring (Using Option A: White for better shadow visibility) */
-        /* Change to 'bg-card-darker' if you prefer the gray look */
-        @apply bg-card-white text-text-main;
-        
-        /* Shadow & Transition */
-        @apply shadow-sm hover:shadow-md transition-shadow duration-300;
+    /* Round icon button (like the top bar's) */
+    .icon-btn {
+        @apply inline-flex h-11 w-11 items-center justify-center rounded-full bg-surface-3 text-ink-2 hover:bg-line transition-colors duration-150;
     }
 
-    /* A variant for clickable cards (like menu items) */
+    /* ---------- Forms ---------- */
+    /* A label wrapping its input: <label class="field">Name <input /></label> */
+    .field {
+        @apply flex flex-col gap-1.5 text-sm font-semibold text-ink-2;
+    }
+    .field input, .field select, .field textarea {
+        @apply w-full font-normal text-ink text-base;
+    }
+
+    .step-title {
+        @apply mb-3 flex items-center gap-2 text-lg font-bold text-ink;
+    }
+    .step-number {
+        @apply inline-flex h-7 w-7 items-center justify-center rounded-full bg-primary text-sm font-bold text-on-primary;
+    }
+
+    /* Pick-one buttons (e.g. which device) */
+    .choice {
+        @apply rounded-[10px] border border-line-strong bg-surface px-3 py-2.5 text-left text-ink hover:border-primary;
+    }
+    .choice-selected {
+        @apply border-primary bg-primary-light;
+        box-shadow: 0 0 0 2px var(--brand-primary);
+    }
+
+    /* ---------- Surfaces ---------- */
+    .panel, .card, .tabs-container {
+        @apply rounded-[14px] bg-surface p-5;
+        box-shadow: var(--shadow-card);
+    }
     .card-interactive {
-        @apply p-6 rounded-xl border border-gray-200 bg-card-white text-text-main shadow-sm transition-shadow duration-300 cursor-pointer hover:border-primary/50 hover:bg-primary-light/10;
+        @apply rounded-[14px] bg-surface p-5 cursor-pointer transition-colors hover:bg-surface-2;
+        box-shadow: var(--shadow-card);
+    }
+    .panel-title {
+        @apply mb-3 text-base font-bold text-ink;
     }
 
-    /* Tabs Container - Reusable card-style container for tab sections */
-    .tabs-container {
-        @apply p-6 bg-white rounded-lg shadow border border-gray-200 w-full;
+    /* Quick-number card on the home screen: label, big number, one line of context.
+       The whole card is a link to where the work is done. */
+    .kpi {
+        @apply flex min-h-[132px] flex-col gap-1 rounded-[14px] bg-surface p-4 sm:p-5 transition-colors duration-150 hover:bg-surface-2;
+        box-shadow: var(--shadow-card);
+    }
+    .kpi-label { @apply text-[0.95rem] font-semibold text-ink-2; }
+    .kpi-value { @apply text-[1.6rem] sm:text-[2rem] font-bold leading-tight text-ink; font-variant-numeric: tabular-nums; }
+    .kpi-note { @apply mt-auto flex items-center gap-1.5 text-sm text-muted; }
+    .kpi-note lucide-icon { flex-shrink: 0; }
+    /* Needs someone today: the lime highlighter stripe down the left edge */
+    .kpi-attention { box-shadow: inset 6px 0 0 var(--brand-accent), var(--shadow-card); }
+    .page {
+        @apply mx-auto flex w-full max-w-7xl flex-col gap-5 p-4 sm:p-6;
+    }
+    .page-title { @apply text-[1.75rem] font-bold leading-tight text-ink; }
+    .page-subtitle { @apply mt-0.5 text-[0.95rem] text-muted; }
+
+    /* Filter pill (categories, statuses): big, round, Facebook-style */
+    .chip {
+        @apply inline-flex shrink-0 items-center rounded-full bg-surface-3 px-4 text-[0.95rem] font-semibold text-ink-2 whitespace-nowrap hover:bg-line transition-colors;
+        min-height: 2.5rem;
+    }
+    .chip-on { @apply bg-primary-light text-primary-ink hover:bg-primary-light; }
+
+    /* ---------- Status ---------- */
+    .status-badge {
+        @apply inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-bold whitespace-nowrap;
+    }
+    /* A plain grey pill (inside a link it would otherwise take the link color) */
+    .status-badge.bg-surface-3 { @apply text-ink-2; }
+    /* The highlighter: something needs a person's attention */
+    .attention {
+        @apply bg-accent text-on-accent;
+    }
+    .alert-error {
+        @apply rounded-[10px] border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700;
+    }
+    .alert-success {
+        @apply rounded-[10px] border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800;
     }
 
-    /* Tab Navigation Buttons */
+    /* ---------- Tabs: pill style, easy to hit ---------- */
     .tab-nav {
-        @apply flex flex-row gap-2 border-b border-gray-200 pb-4;
+        @apply flex max-w-full flex-row gap-1 overflow-x-auto rounded-[12px] bg-surface-3 p-1 self-start;
     }
-
     .tab-button {
-        @apply px-4 py-2 font-medium text-gray-700 rounded-t-lg transition-all duration-200;
-        @apply border-b-2 border-transparent hover:text-gray-900 hover:bg-gray-50;
+        @apply shrink-0 whitespace-nowrap rounded-[9px] px-4 py-2 text-[0.95rem] font-semibold text-ink-2 transition-colors duration-150 hover:bg-surface/60;
     }
-
     .tab-button.active {
-        @apply border-b-2 border-primary text-primary bg-gray-50;
+        @apply bg-surface text-primary-ink;
+        box-shadow: var(--shadow-card);
     }
+    .tab-content { @apply pt-5; }
 
-    /* Tab Content Area */
-    .tab-content {
-        @apply pt-6;
-    }
+    /* ---------- Tables ---------- */
+    .data-table { @apply w-full text-sm; }
+    .data-table thead { @apply bg-surface-2 text-left text-xs text-muted; }
+    .data-table th { @apply px-4 py-2.5 font-semibold; }
+    .data-table td { @apply px-4 py-3 border-t border-line; }
+    .data-table tbody tr:hover { @apply bg-surface-2; }
 
-    /* Layout helpers to keep footer at bottom and constrain its width */
-    .tether-app-container {
-        height: 100vh;
-        overflow: hidden;
-    }
-
-    .app-sidebar-overlay {
-        height: 100vh;
-    }
-
-    .main-content-wrapper {
-        @apply flex flex-col w-full;
-        height: 100vh;
-    }
-
-    main.dynamic-screen-area {
-        @apply flex-1;
-        min-height: 0;
-    }
-
-    .app-footer {
-        @apply w-full;
-    }
-    .app-footer .dashboard-container { @apply items-center; }
-
-    /* Sidebar: icon-only collapsed, expands after 2s hover */
-    .app-sidebar {
-        /* collapsed look */
-        width: 4rem; /* 64px */
-        @apply flex flex-col items-stretch h-screen bg-card-darker text-text-main overflow-hidden shadow-md transition-all duration-200;
-        transition-delay: 0ms; /* collapse is immediate */
-    }
-
-    /* when JS sets the expanded state (recommended for 2s delay), use this class */
-    .app-sidebar.expanded {
-        @apply w-56;
-        transition-delay: 0ms;
-    }
-
-    /* after hovering for 2s, start expansion */
-    .app-sidebar:hover {
-        @apply w-56; /* expanded width (14rem / 224px) */
-        transition-delay: 0ms; /* wait 2s before starting expand */
-    }
-
-    /* menu container */
-    .sidebar-menu {
-        @apply flex flex-col gap-2 p-3 w-full;
-    }
-
-    /* each item: icon + hidden label */
-    .sidebar-item {
-        @apply flex flex-row items-center gap-3 rounded-md text-sm text-current no-underline w-full;
-    }
-
-    .sidebar-icon {
-        @apply w-7 h-7 flex-shrink-0 scale-100 transition-none;
-    }
-
-    /* label hidden when collapsed, revealed when expanded */
-    .sidebar-label {
-        @apply opacity-0 -translate-x-1 transition-all duration-0 whitespace-nowrap pointer-events-none;
-    }
-
-    /* reveal label when sidebar expands (slightly delayed to sync with width) */
-    .app-sidebar:hover .sidebar-label {
-        @apply opacity-100 translate-x-0;
-        transition-delay: 0ms; /* small extra delay so text appears after width */
-        pointer-events: auto;
-    }
-
-    /* When the sidebar has the explicit expanded class, show labels immediately
-       (use this when you expand via JS after a 2s hover timer) */
-    .app-sidebar.expanded .sidebar-label {
-        @apply opacity-100 translate-x-0 pointer-events-auto;
-        transition-delay: 0ms;
-    }
-
-    /* Ensure icons never scale on hover or expand */
-    .sidebar-item:hover .sidebar-icon,
-    .app-sidebar.expanded .sidebar-icon,
-    .app-sidebar:hover .sidebar-icon {
-        @apply scale-100;
-    }
-
-    .sidebar-btn {
-        @apply flex flex-row gap-2 p-2 items-center rounded-md no-underline w-full;
-    }
-
-    .sidebar-btn:hover {
-        @apply bg-accent/10 text-accent hover:cursor-pointer;
-    }
-
-    .header {
-        @apply flex flex-row w-full bg-card-white shadow-md items-center justify-between px-4 py-2;
-    }
-
-    .profile {
-        @apply relative;
-    }
-
-    .initials {
-        @apply w-8 h-8 rounded-full bg-primary-light text-primary flex items-center justify-center font-bold text-xs cursor-pointer;
-    }
-
-    .dropdown {
-        @apply absolute right-0 mt-2 w-48 bg-card-darker rounded-md shadow-lg z-10 inline-block text-left text-primary;
-    }
-
-    .logout {
-        @apply w-full text-left px-4 py-2 text-sm text-primary hover:bg-accent/10 hover:text-accent transition-colors duration-200;
-    }
-
-    .fullname {
-        @apply text-sm text-text-muted px-4 py-2;
-    }
-
-    /* Modal overlay - covers the entire screen with a semi-transparent backdrop */
+    /* ---------- Modals ---------- */
     .client-form-modal-overlay,
-    .employee-form-modal-overlay {
-        @apply fixed inset-0 z-50 flex items-center justify-center bg-black/50;
+    .employee-form-modal-overlay,
+    .modal-overlay {
+        @apply fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4;
     }
-
-    /* Modal content box */
     .client-form-modal,
-    .employee-form-modal {
-        @apply relative p-6 bg-white rounded-lg shadow-lg w-full max-w-4xl mx-4;
+    .employee-form-modal,
+    .modal-box {
+        @apply relative max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-[16px] bg-surface p-6;
+        box-shadow: var(--shadow-float);
     }
 
-    .app-footer {
-        @apply bg-primary text-white py-2 px-6;
+    /* ---------- App shell ---------- */
+    .app-shell { @apply flex h-screen overflow-hidden; }
+    .app-main { @apply flex min-w-0 flex-1 flex-col; }
+    .app-scroll { @apply flex-1 overflow-y-auto; min-height: 0; }
+
+    .nav-link {
+        @apply flex items-center gap-3 rounded-[10px] px-3 text-[0.98rem] font-semibold text-ink-2 no-underline transition-colors duration-150;
+        min-height: 2.75rem;
+    }
+    .nav-link:hover { @apply bg-surface-3 text-ink; }
+    .nav-link.active { @apply bg-primary-light text-primary-ink; }
+    .nav-link.active .nav-icon { @apply text-primary; }
+    .nav-icon { @apply h-[22px] w-[22px] shrink-0 text-muted; }
+    .nav-group { @apply px-3 pb-1 pt-4 text-xs font-bold text-muted; }
+
+    .menu {
+        @apply absolute z-40 min-w-56 rounded-[14px] bg-surface p-2;
+        box-shadow: var(--shadow-float);
+    }
+    .menu-item {
+        @apply flex w-full items-center gap-3 rounded-[10px] px-3 py-2.5 text-left text-[0.95rem] font-semibold text-ink-2 hover:bg-surface-2;
     }
 
-    .footer-content {
-        @apply  flex items-center justify-between;
-    }
-
-    .footer-link {
-        @apply ml-4 hover:underline text-white;
-    }
-
+    .app-footer { @apply w-full; }
     /* ========= Pricing Page ========= */
     .pricing-container {
         @apply max-w-5xl mx-auto py-12 px-4;
@@ -295,7 +413,7 @@
 
     .popular-badge {
         @apply absolute -top-3 left-1/2 -translate-x-1/2;
-        @apply bg-primary text-white text-xs font-bold px-3 py-1 rounded-full;
+        @apply bg-primary text-on-primary text-xs font-bold px-3 py-1 rounded-full;
     }
 
     .price-display {
@@ -321,12 +439,12 @@
     }
 
     .select-plan-btn.highlighted {
-        @apply bg-primary text-white hover:bg-primary-hover;
+        @apply bg-primary text-on-primary hover:bg-primary-hover;
     }
 
     /* Toggle Switch */
     .toggle-switch {
-        @apply relative w-12 h-6 bg-gray-300 rounded-full cursor-pointer transition-colors duration-200;
+        @apply relative w-12 h-6 bg-line-strong rounded-full cursor-pointer transition-colors duration-200;
     }
 
     .toggle-switch.active {
@@ -352,18 +470,6 @@
 
     .subdomain-suffix {
         @apply bg-gray-100 border border-l-0 border-gray-300 rounded-r px-3 py-2 text-text-muted text-sm whitespace-nowrap;
-    }
-
-    .alert-error {
-        @apply bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm;
-    }
-
-    .alert-success {
-        @apply bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg text-sm;
-    }
-
-    button:disabled {
-        @apply opacity-50 cursor-not-allowed;
     }
 
     /* ========= Signup Success/Cancel ========= */

@@ -1,0 +1,77 @@
+<div class="flex flex-col gap-4">
+  <div class="flex flex-wrap items-end gap-3">
+    <label class="field">Month
+      <input type="month" [value]="from().slice(0, 7)" (change)="setMonth($any($event.target).value)" />
+    </label>
+    <span class="pb-2 text-sm text-gray-500">or</span>
+    <label class="field">From
+      <input #fromInput type="date" [value]="from()" (change)="setRange(fromInput.value, toInput.value)" />
+    </label>
+    <label class="field">To
+      <input #toInput type="date" [value]="to()" (change)="setRange(fromInput.value, toInput.value)" />
+    </label>
+    <button type="button" class="btn-outline" (click)="downloadCsv()" [disabled]="!report()">Download CSV</button>
+  </div>
+
+  @if (error()) {
+    <div class="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700" role="alert">{{ error() }}</div>
+  }
+
+  @if (report(); as r) {
+    <div class="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div class="panel"><p class="text-xs text-gray-500">Payments</p><p class="text-2xl font-bold">{{ r.totals.payments }}</p></div>
+      <div class="panel"><p class="text-xs text-gray-500">Bills collected</p><p class="text-2xl font-bold">{{ money(r.totals.bill_total) }}</p></div>
+      <div class="panel"><p class="text-xs text-gray-500">Store fees</p><p class="text-2xl font-bold">{{ money(r.totals.fees) }}</p></div>
+      <div class="panel border-primary/40"><p class="text-xs text-gray-500">Commission expected</p><p class="text-2xl font-bold text-primary">{{ money(r.totals.commission) }}</p></div>
+    </div>
+    @if (r.voided_count > 0) {
+      <p class="text-sm text-gray-500">{{ r.voided_count }} voided payment{{ r.voided_count === 1 ? '' : 's' }} not counted.</p>
+    }
+
+    <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <section class="panel">
+        <h2 class="panel-title">By carrier</h2>
+        <table class="w-full text-left text-sm">
+          <thead class="text-xs text-gray-500">
+            <tr><th class="py-1">Carrier</th><th class="py-1 text-right">#</th><th class="py-1 text-right">Bills</th><th class="py-1 text-right">Fees</th><th class="py-1 text-right">Commission</th></tr>
+          </thead>
+          <tbody class="divide-y divide-gray-100">
+            @for (row of r.by_carrier; track row.carrier) {
+              <tr>
+                <td class="py-1.5 font-medium">{{ row.carrier }}</td>
+                <td class="py-1.5 text-right">{{ row.payments }}</td>
+                <td class="py-1.5 text-right">{{ money(row.bill_total) }}</td>
+                <td class="py-1.5 text-right">{{ money(row.fees) }}</td>
+                <td class="py-1.5 text-right font-semibold">{{ money(row.commission) }}</td>
+              </tr>
+            } @empty {
+              <tr><td colspan="5" class="py-6 text-center text-gray-500">{{ loading() ? 'Loading…' : 'No payments in this period.' }}</td></tr>
+            }
+          </tbody>
+        </table>
+      </section>
+
+      <section class="panel">
+        <h2 class="panel-title">By where it was sent</h2>
+        <table class="w-full text-left text-sm">
+          <thead class="text-xs text-gray-500">
+            <tr><th class="py-1">Sent through</th><th class="py-1 text-right">#</th><th class="py-1 text-right">Bills</th><th class="py-1 text-right">Commission</th></tr>
+          </thead>
+          <tbody class="divide-y divide-gray-100">
+            @for (row of r.by_service; track row.service) {
+              <tr>
+                <td class="py-1.5 font-medium">{{ row.service }}</td>
+                <td class="py-1.5 text-right">{{ row.payments }}</td>
+                <td class="py-1.5 text-right">{{ money(row.bill_total) }}</td>
+                <td class="py-1.5 text-right">{{ money(row.commission) }}</td>
+              </tr>
+            } @empty {
+              <tr><td colspan="4" class="py-6 text-center text-gray-500">—</td></tr>
+            }
+          </tbody>
+        </table>
+      </section>
+    </div>
+    <p class="text-xs text-gray-500">Commission is worked out from each carrier's rate at the time of payment (Setup tab). Dates use the store's time zone ({{ r.timezone }}).</p>
+  }
+</div>

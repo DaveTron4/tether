@@ -1,1 +1,161 @@
-<p>inventory-dashboard works!</p>
+<div class="page">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h1 class="page-title">Inventory</h1>
+      <p class="page-subtitle">
+        {{ products().length }} products
+        @if (lowCount() > 0) { · <button type="button" class="font-semibold text-amber-700 hover:underline" (click)="lowStockOnly.set(true)">{{ lowCount() }} low on stock</button> }
+        @if (isAdmin() && stockValue() > 0) { · {{ money(stockValue()) }} at cost }
+      </p>
+    </div>
+    @if (isAdmin()) {
+      <button type="button" class="btn-primary-action" (click)="editing.set('new')">+ Add product</button>
+    }
+  </div>
+
+  @if (notice()) {
+    <div class="flex items-start justify-between gap-3 rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-800" role="status">
+      {{ notice() }} <button type="button" aria-label="Dismiss" (click)="notice.set(null)">&times;</button>
+    </div>
+  }
+  @if (labelOffer(); as o) {
+    <div class="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-line bg-surface px-4 py-3">
+      <span class="text-ink">
+        @if (o.product.barcode) { Print labels for the {{ o.copies }} {{ o.product.name }} you just added? }
+        @else { {{ o.product.name }} has no barcode. Make one and print labels so it scans at checkout? }
+      </span>
+      <span class="flex gap-2">
+        <button type="button" class="btn-quiet" (click)="labelOffer.set(null)">Not now</button>
+        <button type="button" class="btn-primary-action" (click)="openOffer(o)">Print labels</button>
+      </span>
+    </div>
+  }
+  @if (error()) {
+    <div class="flex items-start justify-between gap-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700" role="alert">
+      {{ error() }} <button type="button" aria-label="Dismiss" (click)="error.set(null)">&times;</button>
+    </div>
+  }
+
+  <div class="flex flex-wrap items-end gap-3">
+    <label class="field min-w-64 flex-1">Search
+      <input type="search" placeholder="Name or barcode…" aria-label="Search products" [value]="search()" (input)="onSearch($any($event.target).value)" />
+    </label>
+    <label class="field">Category
+      <select [value]="category()" (change)="category.set($any($event.target).value)">
+        <option value="">All</option>
+        @for (c of usedCategories(); track c) { <option [value]="c">{{ c }}</option> }
+      </select>
+    </label>
+    <label class="flex items-center gap-2 pb-2 text-sm text-gray-700">
+      <input type="checkbox" [checked]="lowStockOnly()" (change)="lowStockOnly.set($any($event.target).checked)" /> Low stock only
+    </label>
+    @if (isAdmin()) {
+      <label class="flex items-center gap-2 pb-2 text-sm text-gray-700">
+        <input type="checkbox" [checked]="showArchived()" (change)="toggleArchived($any($event.target).checked)" /> Show archived
+      </label>
+    }
+  </div>
+
+  @if (selected().size > 0) {
+    <div class="flex flex-wrap items-center gap-3 rounded-[12px] bg-primary-light px-4 py-2.5 text-primary-ink">
+      <span class="font-semibold">{{ selected().size }} selected</span>
+      <button type="button" class="btn-primary-action" (click)="labelsForSelected()">Print labels</button>
+      <button type="button" class="font-semibold hover:underline" (click)="clearSelection()">Clear</button>
+    </div>
+  }
+
+  <div class="overflow-x-auto rounded-lg border border-gray-200 bg-white">
+    <table class="w-full text-left text-sm">
+      <thead class="bg-gray-50 text-xs text-gray-500">
+        <tr>
+          <th class="w-10 py-2 pl-3"><input type="checkbox" aria-label="Select all shown" [checked]="allShownSelected()" (change)="toggleAllShown($any($event.target).checked)" /></th>
+          <th class="px-3 py-2">Product</th>
+          <th class="px-3 py-2">Category</th>
+          <th class="px-3 py-2 text-right">Price</th>
+          @if (isAdmin()) { <th class="px-3 py-2 text-right">Cost</th> }
+          <th class="px-3 py-2 text-right">In stock</th>
+          <th class="px-3 py-2"></th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-gray-100">
+        @for (p of shown(); track p.id) {
+          <tr [class.opacity-50]="!p.is_active" [class.bg-primary-light]="selected().has(p.id)">
+            <td class="py-2 pl-3"><input type="checkbox" [attr.aria-label]="'Select ' + p.name" [checked]="selected().has(p.id)" (change)="toggleSelected(p, $any($event.target).checked)" /></td>
+            <td class="px-3 py-2">
+              <span class="font-medium text-gray-900">{{ p.name }}</span>
+              @if (!p.is_active) { <span class="status-badge ml-1 border-gray-200 bg-gray-100 text-gray-600">Archived</span> }
+              <span class="block text-xs text-gray-500">
+                @if (p.barcode) { <span class="font-mono">{{ p.barcode }}</span> } @else if (!p.track_imei) { <span class="font-semibold text-warning">No barcode</span> }
+                @if (p.track_imei) { @if (p.barcode) { · } By IMEI }
+                @if (!p.is_taxable) { · No tax }
+              </span>
+            </td>
+            <td class="px-3 py-2 text-gray-700">{{ p.category }}</td>
+            <td class="px-3 py-2 text-right">{{ money(p.price) }}</td>
+            @if (isAdmin()) { <td class="px-3 py-2 text-right text-gray-600">{{ p.cost === null ? '—' : money(p.cost) }}</td> }
+            <td class="px-3 py-2 text-right">
+              <span class="font-semibold" [class.text-amber-700]="isLow(p)">{{ p.stock_quantity }}</span>
+              @if (isLow(p) && p.is_active) { <span class="block text-xs text-amber-700">Low</span> }
+            </td>
+            <td class="whitespace-nowrap px-3 py-2 text-right">
+              @if (p.is_active && (p.barcode || isAdmin())) {
+                <button type="button" class="mr-3 text-primary hover:underline" (click)="openLabels([p])">Labels</button>
+              }
+              @if (p.track_imei) {
+                <button type="button" class="text-primary hover:underline" (click)="openUnits(p)">Phones</button>
+                @if (isAdmin() && p.is_active) { <button type="button" class="ml-3 text-primary hover:underline" (click)="openUnits(p, true)">Receive</button> }
+              } @else if (isAdmin() && p.is_active) {
+                <button type="button" class="text-primary hover:underline" (click)="openStock(p)">Stock</button>
+              }
+              @if (isAdmin() && p.is_active) {
+                <button type="button" class="ml-3 text-primary hover:underline" (click)="editing.set(p)">Edit</button>
+                <button type="button" class="ml-3 text-red-700 hover:underline" (click)="archive(p)">Archive</button>
+              }
+            </td>
+          </tr>
+        } @empty {
+          <tr><td [attr.colspan]="isAdmin() ? 7 : 6" class="px-3 py-8 text-center text-gray-500">
+            {{ loading() ? 'Loading…' : (search() || category() || lowStockOnly() ? 'No products match.' : 'No products yet.') }}
+          </td></tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</div>
+
+@if (editing(); as e) {
+  <app-product-form-modal [product]="e === 'new' ? null : e" (saved)="onSaved($event)" (close)="editing.set(null)" />
+}
+
+@if (unitsOf(); as p) {
+  <app-product-units-modal [product]="p" [isAdmin]="isAdmin()" [startReceiving]="unitsReceive()"
+                           (changed)="onUnitsChanged($event)" (close)="unitsOf.set(null)" />
+}
+
+@if (stockOf(); as p) {
+  <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="stock-title">
+    <form class="my-16 w-full max-w-sm space-y-4 rounded-lg bg-white p-6 shadow-xl" (submit)="$event.preventDefault(); saveStock()">
+      <div>
+        <h2 id="stock-title" class="text-lg font-semibold text-gray-900">{{ p.name }}</h2>
+        <p class="text-sm text-gray-500">{{ p.stock_quantity }} in stock now</p>
+      </div>
+      <div class="tab-nav" role="tablist">
+        <button type="button" role="tab" class="tab-button" [class.active]="stockMode() === 'add'" (click)="stockMode.set('add')">Received more</button>
+        <button type="button" role="tab" class="tab-button" [class.active]="stockMode() === 'set'" (click)="stockMode.set('set')">Counted the shelf</button>
+      </div>
+      <label class="field">{{ stockMode() === 'add' ? 'How many came in?' : 'How many are on the shelf?' }}
+        <input type="number" min="0" step="1" [value]="stockQty() ?? ''" (input)="stockQty.set($any($event.target).value === '' ? null : +$any($event.target).value)" autofocus />
+      </label>
+      @if (stockMode() === 'add' && stockQty()) { <p class="text-sm text-gray-600">New total: {{ p.stock_quantity + (stockQty() ?? 0) }}</p> }
+      <div class="flex justify-end gap-2">
+        <button type="button" class="btn-outline" (click)="stockOf.set(null)">Cancel</button>
+        <button type="submit" class="btn-primary-action" [disabled]="stockSaving() || stockQty() === null">Save</button>
+      </div>
+    </form>
+  </div>
+}
+
+@if (labelsFor(); as l) {
+  <app-print-labels-modal [products]="l.products" [copies]="l.copies" [isAdmin]="isAdmin()"
+                          (changed)="onBarcodeMade($event)" (close)="labelsFor.set(null)" />
+}

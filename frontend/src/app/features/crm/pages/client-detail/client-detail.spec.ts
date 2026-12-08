@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { testProviders } from '../../../../../testing/providers';
 
 import { ClientDetail } from './client-detail';
 
@@ -8,7 +9,8 @@ describe('ClientDetail', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [ClientDetail]
+      imports: [ClientDetail],
+      providers: testProviders,
     })
     .compileComponents();
 

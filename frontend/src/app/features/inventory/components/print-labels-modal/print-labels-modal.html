@@ -1,0 +1,106 @@
+<div class="modal-overlay items-start overflow-y-auto" (click)="close.emit()">
+  <div class="modal-box my-6 max-w-2xl" role="dialog" aria-modal="true" aria-labelledby="labels-title" (click)="$event.stopPropagation()">
+    <div class="mb-4 flex items-start justify-between gap-3">
+      <div>
+        <h2 id="labels-title" class="text-xl font-bold text-ink">Print labels</h2>
+        <p class="text-sm text-muted">Price and barcode stickers, so these items scan at checkout.</p>
+      </div>
+      <button type="button" class="icon-btn shrink-0 text-2xl" aria-label="Close" (click)="close.emit()">&times;</button>
+    </div>
+
+    @if (error()) { <div class="alert-error mb-4" role="alert">{{ error() }}</div> }
+    @if (printed()) {
+      <div class="alert-success mb-4" role="status">
+        Sent {{ total() }} {{ total() === 1 ? 'label' : 'labels' }} to the printer. Check the first one scans at Checkout.
+      </div>
+    }
+
+    <!-- What to print -->
+    <ul class="flex flex-col divide-y divide-line rounded-[12px] border border-line">
+      @for (r of rows(); track r.product.id) {
+        <li class="flex flex-wrap items-center gap-3 px-4 py-3">
+          <div class="min-w-0 flex-1">
+            <p class="truncate font-semibold text-ink">{{ r.product.name }}</p>
+            @if (r.product.barcode) {
+              <p class="text-sm text-muted">
+                <span class="font-mono">{{ r.product.barcode }}</span>
+                @if (isStoreBarcode(r.product.barcode)) { · store barcode }
+              </p>
+            } @else {
+              <p class="text-sm font-semibold text-warning">No barcode yet</p>
+            }
+          </div>
+          @if (r.product.barcode) {
+            <div class="flex items-center gap-1" role="group" [attr.aria-label]="'How many labels for ' + r.product.name">
+              <button type="button" class="h-11 w-11 rounded-[10px] border border-line-strong text-lg font-bold hover:bg-surface-2" aria-label="One less" (click)="setCopies(r, r.copies - 1)">−</button>
+              <input type="number" min="0" max="500" class="w-20 text-center" [value]="r.copies" (change)="setCopies(r, +$any($event.target).value)" aria-label="Labels" />
+              <button type="button" class="h-11 w-11 rounded-[10px] border border-line-strong text-lg font-bold hover:bg-surface-2" aria-label="One more" (click)="setCopies(r, r.copies + 1)">+</button>
+            </div>
+          } @else if (isAdmin()) {
+            <button type="button" class="btn-outline" [disabled]="making() === r.product.id" (click)="makeBarcode(r)">
+              {{ making() === r.product.id ? 'Making…' : 'Make a barcode' }}
+            </button>
+          } @else {
+            <span class="text-sm text-muted">Ask an admin to make one</span>
+          }
+        </li>
+      }
+    </ul>
+    @if (isAdmin() && withoutBarcode().length > 1) {
+      <button type="button" class="btn-quiet mt-2" (click)="makeAll()">Make barcodes for all {{ withoutBarcode().length }}</button>
+    }
+
+    <!-- Label stock -->
+    <fieldset class="mt-5">
+      <legend class="mb-2 font-bold text-ink">Labels you're printing on</legend>
+      <div class="grid gap-2 sm:grid-cols-3" role="radiogroup">
+        @for (f of formats; track f.value) {
+          <button type="button" role="radio" [attr.aria-checked]="format() === f.value" (click)="setFormat(f.value)"
+                  class="choice text-left" [class.choice-selected]="format() === f.value">
+            <span class="block font-semibold">{{ f.label }}</span>
+            <span class="block text-sm text-muted">{{ f.help }}</span>
+          </button>
+        }
+      </div>
+    </fieldset>
+
+    <div class="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3">
+      <label class="flex items-center gap-2">
+        <input type="checkbox" [checked]="showPrice()" (change)="setShowPrice($any($event.target).checked)" /> Show the price
+      </label>
+      @if (isSheet()) {
+        <label class="flex items-center gap-2">Labels already used on the sheet
+          <input type="number" min="0" max="29" class="w-20" [value]="skip()" (change)="skip.set(Math.max(0, Math.min(29, +$any($event.target).value || 0)))" />
+        </label>
+      }
+    </div>
+
+    <!-- What one label looks like -->
+    @if (sample(); as p) {
+      <div class="mt-5 rounded-[12px] bg-surface-3 p-4">
+        <p class="mb-2 text-sm font-semibold text-muted">Looks like this</p>
+        <div class="mx-auto flex w-[270px] flex-col rounded-[6px] bg-white p-2.5 text-black shadow-sm" [class.h-[135px]]="format() !== 'roll_225x125'" [class.h-[168px]]="format() === 'roll_225x125'">
+          <div class="flex items-start justify-between gap-2">
+            <span class="line-clamp-2 text-[13px] font-bold leading-tight">{{ p.name }}</span>
+            @if (showPrice()) { <span class="whitespace-nowrap text-[17px] font-bold">{{ money(p.price) }}</span> }
+          </div>
+          <app-barcode class="mt-1 min-h-0 flex-1" [code]="p.barcode!" />
+          <span class="text-center text-[11px] tracking-wide">{{ p.barcode }}</span>
+        </div>
+      </div>
+    }
+
+    <div class="mt-5 flex flex-wrap items-center justify-between gap-3">
+      <p class="text-sm text-muted">
+        {{ total() }} {{ total() === 1 ? 'label' : 'labels' }}
+        @if (isSheet() && total()) { on {{ sheets() }} {{ sheets() === 1 ? 'sheet' : 'sheets' }} }
+      </p>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" class="btn-outline" (click)="preview()" [disabled]="!total()">Preview</button>
+        <button type="button" class="btn-primary-action" (click)="print()" [disabled]="!total()">
+          Print {{ total() }} {{ total() === 1 ? 'label' : 'labels' }}
+        </button>
+      </div>
+    </div>
+  </div>
+</div>

@@ -1,17 +1,13 @@
 import { Router } from 'express';
 import subscriptionController from '../controllers/subscription.controller.js';
-import { isAdmin } from '../middleware/auth.middleware.js';
 
 const router = Router();
 
-// Subscription routes
-// Gets all subscriptions
+// Customer carrier accounts. All staff can add and edit them: it happens at the counter.
 router.get('/', subscriptionController.getClientSubscriptions);
-
-// Creates a new Subscription
-router.post('/', isAdmin as any, subscriptionController.createSubscription);
-
-// Updates a subscription by ID
-router.put('/:id', isAdmin as any, subscriptionController.updateSubscription);
+router.get('/:id', subscriptionController.getSubscription);
+router.get('/:id/pin', subscriptionController.getSubscriptionPin);
+router.post('/', subscriptionController.createSubscription);
+router.put('/:id', subscriptionController.updateSubscription);
 
 export default router;

@@ -7,7 +7,7 @@ export const loginGuard: CanActivateFn = () => {
   const router = inject(Router);
 
   if (authService.isLoggedIn()) {
-    router.navigate(['/inventory']);
+    router.navigate(['/dashboard']);
     return false;
   }
   return true;

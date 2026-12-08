@@ -5,6 +5,9 @@ import { tap } from 'rxjs/operators';
 import { AuthResponse } from '../../shared/models/authResponse.interface';
 import { environment } from '../../../environments/environment';
 import { PlanService } from './plan';
+import { StoreSettingsService } from './store-settings';
+
+const STORE_ID_KEY = 'tether_store_id';
 
 @Injectable({
   providedIn: 'root'
@@ -14,6 +17,7 @@ export class AuthService {
   private http = inject(HttpClient);
   private router = inject(Router);
   private planService = inject(PlanService);
+  private storeSettings = inject(StoreSettingsService);
   
   private apiUrl = `${environment.apiUrl}/auth`;
 
@@ -22,9 +26,10 @@ export class AuthService {
   // ==========================================================
   // LOGIN METHOD
   // ==========================================================
-  login(credentials: { email?: string; username?: string; password: string }) {
+  login(credentials: { storeId: string; username: string; password: string }) {
+    const storeId = credentials.storeId.trim().toLowerCase();
     const payload = {
-      email: credentials.email,
+      subdomain: storeId,
       username: credentials.username,
       password: credentials.password,
     };
@@ -35,9 +40,12 @@ export class AuthService {
         
         localStorage.setItem('tether_user', JSON.stringify(response.user));
 
+        // Remember the Store ID on this device so staff only type it once
+        this.saveStoreId(storeId);
+
         this.currentUser.set(response.user);
 
-        const returnUrl = this.router.routerState.snapshot.root.queryParams['returnUrl'] || '/inventory';
+        const returnUrl = this.router.routerState.snapshot.root.queryParams['returnUrl'] || '/dashboard';
         this.router.navigateByUrl(returnUrl);
       })
     );
@@ -53,6 +61,7 @@ export class AuthService {
 
     this.currentUser.set(null);
     this.planService.clear();
+    this.storeSettings.clear();
 
     this.router.navigate(['/login']);
   }
@@ -72,6 +81,25 @@ export class AuthService {
     return this.http.post<{ id: number; username: string; full_name: string; role: string; tenant_id: string }>(`${this.apiUrl}/register`, data);
   }
   // ==========================================================
+
+  // =========================================================
+  // Store ID remembered on this device (kept after logout)
+  // =========================================================
+  getSavedStoreId(): string {
+    try {
+      return localStorage.getItem(STORE_ID_KEY) ?? '';
+    } catch {
+      return '';
+    }
+  }
+
+  private saveStoreId(storeId: string) {
+    try {
+      localStorage.setItem(STORE_ID_KEY, storeId);
+    } catch {
+      // Storage unavailable (e.g. private mode): staff just type it again next time
+    }
+  }
 
   // =========================================================
   // HELPER: Get User from Local Storage

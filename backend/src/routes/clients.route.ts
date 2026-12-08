@@ -21,6 +21,9 @@ router.post('/', isAdmin as any, requireLimit('maxClients') as any, clientContro
 // Updates an existing client
 router.put('/:id', isAdmin as any, clientController.updateClient);
 
+// Records the customer's reminder consent (any staff member)
+router.patch('/:id/consent', clientController.updateConsent);
+
 // Deletes a client
 router.delete('/:id', isAdmin as any, clientController.deleteClient);
 

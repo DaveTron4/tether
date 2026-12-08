@@ -1,0 +1,309 @@
+<div class="page max-w-6xl">
+  <a routerLink="/repairs" class="text-sm">&larr; All repairs</a>
+
+  @if (loading()) {
+    <p class="py-10 text-center text-gray-500">Loading…</p>
+  }
+
+  @if (ticket(); as t) {
+    <!-- ============ HEADER ============ -->
+    <div class="flex flex-wrap items-start justify-between gap-4">
+      <div>
+        <div class="flex flex-wrap items-center gap-3">
+          <h1 class="page-title">Repair #{{ t.ticket_number }}</h1>
+          <span class="status-badge" [class]="styles[t.status]">{{ labels[t.status] }}</span>
+          @if (overdue()) { <span class="status-badge border-red-300 bg-red-50 text-red-700">Past ready-by time</span> }
+        </div>
+        <p class="mt-1 text-sm text-gray-500">
+          Checked in {{ t.created_at | date: 'MMM d, y, h:mm a' }}@if (t.created_by_name) { by {{ t.created_by_name }}}
+          @if (t.picked_up_at) { · Picked up {{ t.picked_up_at | date: 'MMM d, h:mm a' }} }
+        </p>
+      </div>
+
+      <div class="flex flex-wrap gap-2">
+        <button type="button" class="btn-outline" (click)="print()">Print slip</button>
+        @for (a of statusActions(); track a.status) {
+          <button type="button" [class]="a.primary ? 'btn-primary-action' : 'btn-outline'" [disabled]="busy()" (click)="setStatus(a)">{{ a.label }}</button>
+        }
+        @if (!isClosed()) {
+          <button type="button" class="btn-primary-action" [disabled]="busy()" (click)="openPanel('pickup')">Picked up…</button>
+        }
+      </div>
+    </div>
+
+    @if (error()) {
+      <div class="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700" role="alert">{{ error() }}</div>
+    }
+    @if (notice()) {
+      <div class="rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-800" role="status">{{ notice() }}</div>
+    }
+
+    <div class="grid grid-cols-1 gap-5 lg:grid-cols-3">
+      <!-- ============ LEFT: the job ============ -->
+      <div class="flex flex-col gap-5 lg:col-span-2">
+        <!-- Customer & device -->
+        <section class="panel grid grid-cols-1 gap-5 sm:grid-cols-2">
+          <div>
+            <h2 class="panel-title">Customer</h2>
+            <a [routerLink]="['/clients', t.client_id]" class="text-lg font-semibold">{{ t.client_name }}</a>
+            <p class="text-sm text-gray-700">{{ t.client_phone || 'No phone' }}</p>
+            @if (t.client_email) { <p class="text-sm text-gray-700">{{ t.client_email }}</p> }
+            <div class="mt-2 text-xs" data-testid="ready-email">
+              @if (readyEmails()[0]; as last) {
+                @if (last.status === 'sent') {
+                  <p class="text-green-700">Ready email sent {{ last.sent_at | date: 'MMM d, h:mm a' }}</p>
+                } @else if (last.status === 'failed') {
+                  <p class="text-red-600">Ready email failed: {{ last.error }}</p>
+                } @else {
+                  <p class="text-gray-600">Sending the ready email…</p>
+                }
+              } @else if (!t.client_email_opt_in) {
+                <p class="text-gray-500">No email reminders for this customer.</p>
+                @if (t.client_email) {
+                  <button type="button" class="mt-1 text-primary underline" (click)="customerAgreed()">Customer agreed to email reminders</button>
+                }
+              } @else if (!t.client_email) {
+                <p class="text-amber-700">Wants email reminders but has no email saved.</p>
+              } @else if (!readyEmailsOn()) {
+                <p class="text-gray-500">Ready emails are off for the store (Reminders → Setup).</p>
+              } @else if (t.status === 'Done') {
+                <p class="text-gray-600">The ready email goes out within a few minutes.</p>
+              } @else {
+                <p class="text-gray-500">Gets an email when it's marked ready.</p>
+              }
+            </div>
+          </div>
+          <div>
+            <h2 class="panel-title">Device</h2>
+            <p class="text-lg font-semibold text-gray-900">{{ t.device_label || 'Device' }}</p>
+            <p class="text-sm text-gray-700">{{ t.device_type }}@if (t.device_color) { · {{ t.device_color }} }</p>
+            @if (t.device_imei) { <p class="font-mono text-sm text-gray-700">{{ t.device_imei }}</p> }
+            <p class="mt-1 text-sm text-gray-700">
+              Passcode:
+              @if (t.device_passcode) {
+                @if (showPasscode()) {
+                  <span class="font-mono font-semibold">{{ t.device_passcode }}</span>
+                  <button type="button" class="ml-2 text-primary hover:underline" (click)="showPasscode.set(false)">Hide</button>
+                } @else {
+                  <button type="button" class="text-primary hover:underline" (click)="showPasscode.set(true)">Show</button>
+                }
+              } @else {
+                <span class="text-gray-400">none given</span>
+              }
+            </p>
+          </div>
+        </section>
+
+        <!-- The repair -->
+        <section class="panel">
+          <div class="flex items-center justify-between">
+            <h2 class="panel-title">Repair</h2>
+            @if (!editing() && t.status !== 'Picked Up') {
+              <button type="button" class="text-sm font-medium text-primary hover:underline" (click)="startEdit()">Edit</button>
+            }
+          </div>
+
+          @if (editing()) {
+            <form [formGroup]="editForm" (ngSubmit)="saveEdit()" class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label class="field sm:col-span-2">Problem *
+                <textarea formControlName="issue_description" rows="2"></textarea>
+              </label>
+              <label class="field sm:col-span-2">Condition at drop-off
+                <textarea formControlName="condition_notes" rows="2"></textarea>
+              </label>
+              <label class="field sm:col-span-2">Staff notes (never printed)
+                <textarea formControlName="internal_notes" rows="2"></textarea>
+              </label>
+              <label class="field">Price ($)
+                <input formControlName="quoted_price" type="number" min="0" step="0.01" inputmode="decimal" />
+              </label>
+              <label class="field">Ready by
+                <input formControlName="promised_at" type="datetime-local" />
+              </label>
+              <label class="field">Technician
+                <select formControlName="technician_id">
+                  <option [ngValue]="null">Not assigned</option>
+                  @for (tech of technicians(); track tech.id) { <option [ngValue]="tech.id">{{ tech.name }}</option> }
+                </select>
+              </label>
+              <div class="flex items-end justify-end gap-2 sm:col-span-2">
+                <button type="button" class="btn-outline" (click)="editing.set(false)">Cancel</button>
+                <button type="submit" class="btn-primary-action" [disabled]="busy()">Save</button>
+              </div>
+            </form>
+          } @else {
+            <dl class="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+              <div class="sm:col-span-2">
+                <dt class="text-gray-500">Problem</dt>
+                <dd class="whitespace-pre-wrap text-gray-900">{{ t.issue_description }}</dd>
+              </div>
+              <div class="sm:col-span-2">
+                <dt class="text-gray-500">Condition at drop-off</dt>
+                <dd class="whitespace-pre-wrap text-gray-900">{{ t.condition_notes || '—' }}</dd>
+              </div>
+              @if (t.internal_notes) {
+                <div class="rounded-md bg-amber-50 p-2 sm:col-span-2">
+                  <dt class="text-amber-800">Staff notes</dt>
+                  <dd class="whitespace-pre-wrap text-gray-900">{{ t.internal_notes }}</dd>
+                </div>
+              }
+              <div>
+                <dt class="text-gray-500">Technician</dt>
+                <dd class="text-gray-900">{{ t.technician_name || 'Not assigned' }}</dd>
+              </div>
+              <div>
+                <dt class="text-gray-500">Ready by</dt>
+                <dd [class.text-red-700]="overdue()" [class.font-semibold]="overdue()">{{ t.promised_at ? (t.promised_at | date: 'EEE MMM d, h:mm a') : '—' }}</dd>
+              </div>
+            </dl>
+          }
+        </section>
+
+        <!-- Parts -->
+        <section class="panel">
+          <h2 class="panel-title">Parts used</h2>
+          @if (t.parts.length > 0) {
+            <ul class="mb-3 divide-y divide-gray-100">
+              @for (p of t.parts; track p.id) {
+                <li class="flex items-center justify-between py-2 text-sm">
+                  <span>
+                    <span class="font-medium text-gray-900">{{ p.quantity }} × {{ p.product_name }}</span>
+                    <span class="ml-2 text-gray-500">cost {{ money(Number(p.unit_cost) * p.quantity) }}</span>
+                  </span>
+                  @if (t.status !== 'Picked Up') {
+                    <button type="button" class="text-red-600 hover:underline" [disabled]="busy()" (click)="removePart(p.id, p.product_name)">Remove</button>
+                  }
+                </li>
+              }
+            </ul>
+          } @else {
+            <p class="mb-3 text-sm text-gray-500">No parts used yet.</p>
+          }
+
+          @if (!isClosed()) {
+            <div class="relative">
+              <input type="search" autocomplete="off" placeholder="Scan or search a part from inventory…" aria-label="Add a part"
+                     class="w-full" [value]="partSearch()" (input)="partSearch.set($any($event.target).value)"
+                     (keydown.enter)="onPartSearchEnter($event)" />
+              @if (partMatches().length > 0) {
+                <ul class="absolute z-10 mt-1 max-h-64 w-full overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-lg">
+                  @for (p of partMatches(); track p.id) {
+                    <li>
+                      <button type="button" class="flex w-full justify-between gap-3 px-4 py-2 text-left text-sm hover:bg-gray-50 disabled:opacity-50"
+                              [disabled]="p.stock_quantity < 1 || busy()" (click)="addPart(p)">
+                        <span class="text-gray-900">{{ p.name }} <span class="text-gray-400">{{ p.barcode }}</span></span>
+                        <span [class.text-red-600]="p.stock_quantity < 1" class="text-gray-500">{{ p.stock_quantity }} in stock</span>
+                      </button>
+                    </li>
+                  }
+                </ul>
+              }
+            </div>
+          }
+        </section>
+
+        <!-- History -->
+        <section class="panel">
+          <h2 class="panel-title">History</h2>
+          <ol class="space-y-2 text-sm">
+            @for (e of t.events; track e.id) {
+              <li class="flex flex-wrap justify-between gap-2 border-l-2 border-gray-200 pl-3">
+                <span class="text-gray-900">{{ describeEvent(e) }}@if (e.event_type === 'status' && e.note) { <span class="text-gray-500"> · {{ e.note }}</span> }</span>
+                <span class="text-gray-500">{{ e.created_at | date: 'MMM d, h:mm a' }}@if (e.user_name) { · {{ e.user_name }} }</span>
+              </li>
+            }
+          </ol>
+        </section>
+      </div>
+
+      <!-- ============ RIGHT: money ============ -->
+      <div class="flex flex-col gap-5">
+        <section class="panel">
+          <h2 class="panel-title">Payment</h2>
+          <dl class="space-y-1 text-sm">
+            <div class="flex justify-between"><dt class="text-gray-600">Price</dt><dd class="font-medium">{{ money(t.charge_amount) }}</dd></div>
+            <div class="flex justify-between"><dt class="text-gray-600">Paid</dt><dd class="font-medium">{{ money(t.amount_paid) }}</dd></div>
+            <div class="flex justify-between border-t border-gray-200 pt-2 text-base">
+              <dt class="font-semibold">Balance</dt>
+              <dd class="font-bold" [class.text-amber-700]="balance() > 0" [class.text-green-700]="balance() <= 0">{{ money(t.balance) }}</dd>
+            </div>
+          </dl>
+
+          @if (panel() === 'none') {
+            <div class="mt-4 flex flex-wrap gap-2">
+              @if (balance() > 0 && t.status !== 'Cancelled') {
+                <button type="button" class="btn-outline" (click)="openPanel('payment')">Take payment</button>
+              }
+              @if (isAdmin() && Number(t.amount_paid) > 0 && t.status !== 'Picked Up') {
+                <button type="button" class="btn-outline" (click)="openPanel('refund')">Refund</button>
+              }
+            </div>
+          } @else {
+            <form [formGroup]="paymentForm" (ngSubmit)="submitPanel()" class="mt-4 space-y-3 rounded-lg border border-gray-200 bg-gray-50 p-3">
+              <p class="font-semibold text-gray-900">
+                @switch (panel()) {
+                  @case ('payment') { Take a payment }
+                  @case ('pickup') { Customer is picking up }
+                  @case ('refund') { Refund to customer }
+                }
+              </p>
+              <label class="field">{{ panel() === 'pickup' ? 'Paying now ($)' : 'Amount ($)' }}
+                <input formControlName="amount" type="number" min="0" step="0.01" inputmode="decimal" />
+              </label>
+              <label class="field">{{ panel() === 'refund' ? 'Refunded with' : 'Paid with' }}
+                <select formControlName="payment_method">
+                  @for (m of paymentMethods(); track m) { <option [value]="m">{{ m }}</option> }
+                </select>
+              </label>
+              @if (panel() === 'pickup' && balance() > 0) {
+                <label class="flex items-start gap-2 text-sm text-gray-700">
+                  <input type="checkbox" formControlName="allow_balance" class="mt-0.5 h-4 w-4" />
+                  Let the customer pay the rest later
+                </label>
+              }
+              @if (panel() === 'refund') {
+                <label class="field">Reason
+                  <input formControlName="reason" placeholder="e.g. customer declined the repair" />
+                </label>
+              }
+              <div class="flex justify-end gap-2">
+                <button type="button" class="btn-outline" (click)="panel.set('none')">Cancel</button>
+                <button type="submit" class="btn-primary-action" [disabled]="busy()">
+                  @switch (panel()) {
+                    @case ('payment') { Record payment }
+                    @case ('pickup') { Mark picked up }
+                    @case ('refund') { Record refund }
+                  }
+                </button>
+              </div>
+            </form>
+          }
+
+          @if (t.payments.length > 0) {
+            <h3 class="mt-5 mb-2 text-xs font-semibold text-gray-500">Payments</h3>
+            <ul class="space-y-1 text-sm">
+              @for (p of t.payments; track p.sale_id) {
+                <li class="flex justify-between gap-2">
+                  <span class="text-gray-600">{{ p.created_at | date: 'MMM d, h:mm a' }} · {{ p.payment_method }}</span>
+                  <span class="font-medium" [class.text-red-700]="Number(p.amount) < 0">{{ money(p.amount) }}</span>
+                </li>
+              }
+            </ul>
+          }
+        </section>
+
+        @if (isAdmin()) {
+          <section class="panel text-sm">
+            <h2 class="panel-title">Job cost <span class="font-normal normal-case">(admins only)</span></h2>
+            <div class="flex justify-between"><span class="text-gray-600">Parts cost</span><span>{{ money(t.parts_cost) }}</span></div>
+            <div class="flex justify-between font-semibold"><span>Profit</span><span [class.text-red-700]="profit() < 0">{{ money(profit()) }}</span></div>
+          </section>
+        }
+
+        @if (!isClosed()) {
+          <button type="button" class="btn-danger-outline self-start" [disabled]="busy()" (click)="cancelTicket()">Cancel repair</button>
+        }
+      </div>
+    </div>
+  }
+</div>

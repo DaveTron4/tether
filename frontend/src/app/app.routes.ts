@@ -6,12 +6,8 @@ import { PricingPage } from './features/auth/pages/pricing-page/pricing-page';
 import { SignupPage } from './features/auth/pages/signup-page/signup-page';
 import { SignupSuccess } from './features/auth/pages/signup-success/signup-success';
 import { SignupCancel } from './features/auth/pages/signup-cancel/signup-cancel';
-import { InventoryDashboard } from './features/inventory/pages/inventory-dashboard/inventory-dashboard';
-import { ClientDetail } from './features/crm/pages/client-detail/client-detail';
-import { ClientList } from './features/crm/pages/client-list/client-list';
 import { EmployeeList } from './features/employees/pages/employee-list/employee-list';
-import { Repairs } from './features/repairs/pages/repairs/repairs';
-// import { NotFoundPage } from './shared/pages/not-found/not-found';
+import { NotFoundPage } from './shared/pages/not-found/not-found';
 
 // Import Guards
 import { authGuard } from './core/guards/auth-guard';
@@ -24,6 +20,42 @@ import { MainLayout } from './core/layouts/main-layout/main-layout';
 import { AuthLayout } from './features/auth/layout/auth-layout/auth-layout';
 
 export const routes: Routes = [
+    // =====================
+    // Print pages (no app layout: just the slip, sized for the receipt printer)
+    // ====================
+    {
+        path: 'print/repairs/:id',
+        loadComponent: () => import('./features/repairs/pages/repair-print/repair-print').then((m) => m.RepairPrint),
+        canActivate: [authGuard],
+    },
+    {
+        path: 'print/sales/:id',
+        loadComponent: () => import('./features/checkout/pages/sale-receipt-print/sale-receipt-print').then((m) => m.SaleReceiptPrint),
+        canActivate: [authGuard],
+    },
+    {
+        path: 'print/end-of-day/:day',
+        loadComponent: () => import('./features/end-of-day/pages/end-of-day-print/end-of-day-print').then((m) => m.EndOfDayPrint),
+        canActivate: [authGuard],
+    },
+    {
+        path: 'print/bill-payments/:id',
+        loadComponent: () => import('./features/bills/pages/bill-receipt-print/bill-receipt-print').then((m) => m.BillReceiptPrint),
+        canActivate: [authGuard],
+    },
+
+    {
+        path: 'print/labels',
+        loadComponent: () => import('./features/inventory/pages/labels-print/labels-print').then((m) => m.LabelsPrint),
+        canActivate: [authGuard],
+    },
+
+    // Customers' unsubscribe link from a reminder email (public, no login)
+    {
+        path: 'unsubscribe',
+        loadComponent: () => import('./features/reminders/pages/unsubscribe/unsubscribe').then((m) => m.Unsubscribe),
+    },
+
     // =====================
     // Authentication routes (public)
     // ====================
@@ -47,16 +79,44 @@ export const routes: Routes = [
         component: MainLayout,
         canActivate: [authGuard],
         children: [
+            // Home: today's numbers and what needs someone
+            {
+                path: 'dashboard',
+                loadComponent: () => import('./features/dashboard/pages/dashboard/dashboard').then((m) => m.Dashboard),
+            },
+            {
+                path: 'settings',
+                loadComponent: () => import('./features/settings/pages/settings/settings').then((m) => m.Settings),
+                canActivate: [adminGuard],
+            },
+
             // =====================
-            // Inventory routes
+            // Checkout (the register) and inventory
             // ====================
-            { path: 'inventory', component: InventoryDashboard },
+            {
+                path: 'checkout',
+                loadComponent: () => import('./features/checkout/pages/checkout/checkout').then((m) => m.Checkout),
+                canActivate: [featureGuard('sales')],
+            },
+            {
+                path: 'end-of-day',
+                loadComponent: () => import('./features/end-of-day/pages/end-of-day/end-of-day').then((m) => m.EndOfDay),
+            },
+            {
+                path: 'reminders',
+                loadComponent: () => import('./features/reminders/pages/reminders/reminders').then((m) => m.Reminders),
+            },
+            {
+                path: 'inventory',
+                loadComponent: () => import('./features/inventory/pages/inventory-dashboard/inventory-dashboard').then((m) => m.InventoryDashboard),
+            },
         
             // =====================
             // CRM routes
             // ====================
-            { path: 'clients', component: ClientList },
-            { path: 'clients/:id', component: ClientDetail },
+            // Loaded only when opened, like the other larger pages
+            { path: 'clients', loadComponent: () => import('./features/crm/pages/client-list/client-list').then((m) => m.ClientList) },
+            { path: 'clients/:id', loadComponent: () => import('./features/crm/pages/client-detail/client-detail').then((m) => m.ClientDetail) },
 
             // =====================
             // Admin routes (only visible to admins in the UI, but also protected by adminGuard)
@@ -66,19 +126,33 @@ export const routes: Routes = [
             // =====================
             // Repairs routes (Pro+ feature)
             // ====================
-            { path: 'repairs', component: Repairs, canActivate: [featureGuard('repairs')] },
+            // Loaded only when opened, to keep the app's first download small
+            {
+                path: 'repairs',
+                loadComponent: () => import('./features/repairs/pages/repairs/repairs').then((m) => m.Repairs),
+                canActivate: [featureGuard('repairs')],
+            },
+            {
+                path: 'repairs/:id',
+                loadComponent: () => import('./features/repairs/pages/repair-detail/repair-detail').then((m) => m.RepairDetail),
+                canActivate: [featureGuard('repairs')],
+            },
+
+            // =====================
+            // Carrier bill payments
+            // ====================
+            {
+                path: 'bills',
+                loadComponent: () => import('./features/bills/pages/bills/bills').then((m) => m.Bills),
+                canActivate: [featureGuard('subscriptions')],
+            },
 
             // =====================
             // Default route
             // ====================
-            { path: '', redirectTo: '/inventory', pathMatch: 'full' },
+            { path: '', redirectTo: '/dashboard', pathMatch: 'full' },
         ]
     },
 
-    // {
-    //     path: '**',
-    //     component: NotFoundPage
-    // },
-
-     
+    { path: '**', component: NotFoundPage },
 ];

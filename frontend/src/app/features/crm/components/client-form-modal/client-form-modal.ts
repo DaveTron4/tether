@@ -8,6 +8,8 @@ import { map, switchMap } from 'rxjs/operators';
 // Services
 import { ClientService } from '../../../../core/services/client';
 import { SubscriptionService } from '../../../../core/services/subscription';
+import { BillPaymentService } from '../../../../core/services/bill-payment';
+import { Carrier } from '../../../../shared/models/billPayment.interface';
 
 // Client Interface
 import { Client } from '../../../../shared/models/client.interface';
@@ -33,12 +35,19 @@ export class ClientFormModal {
   clientForm: FormGroup;
   private clientService = inject(ClientService);
   private subscriptionService = inject(SubscriptionService);
+  private billPaymentService = inject(BillPaymentService);
+
+  /** The store's carriers (set up by an admin under Bill pay → Setup) */
+  carriers: Carrier[] = [];
 
   constructor() {
+    this.billPaymentService.getCarriers().subscribe({ next: (c) => (this.carriers = c), error: () => (this.carriers = []) });
+
     this.clientForm = new FormGroup({
       fullName: new FormControl('', Validators.required),
       phone: new FormControl(''),
       email: new FormControl(''),
+      emailOptIn: new FormControl(false),
       zipCode: new FormControl(''),
       notes: new FormControl(''),
       subscriptions: new FormArray([]),
@@ -58,8 +67,8 @@ export class ClientFormModal {
 
   addSubscription() {
     const subscriptionGroup = new FormGroup({
-      service_type: new FormControl('Phone'),
-      carrier: new FormControl(''),
+      carrier_id: new FormControl<number | null>(null),
+      account_number: new FormControl(''),
       plan_amount: new FormControl(''),
       payment_due_day: new FormControl(''),
     });
@@ -82,25 +91,30 @@ export class ClientFormModal {
     }
 
     const formValue = this.clientForm.value;
+    if (formValue.emailOptIn && !formValue.email?.trim()) {
+      alert('Add the customer\'s email so reminders can be sent.');
+      return;
+    }
     const newClient: Client = {
       full_name: formValue.fullName,
       phone_number: formValue.phone,
       email: formValue.email,
+      email_opt_in: !!formValue.emailOptIn,
       zip_code: formValue.zipCode,
       notes: formValue.notes,
       status: formValue.status,
       last_visit: new Date().toISOString(),
     };
 
-    // Filter subscriptions to only include those with carrier and plan_amount
+    // Only accounts with a carrier chosen are saved
     const subscriptions = this.subscriptionsArray.value
       .map((subscription: any) => ({
-        service_type: subscription.service_type,
-        carrier: subscription.carrier?.trim() || '',
-        plan_amount: Number(subscription.plan_amount),
-        payment_due_day: subscription.payment_due_day ? Number(subscription.payment_due_day) : undefined,
+        carrier_id: subscription.carrier_id ? Number(subscription.carrier_id) : null,
+        account_number: subscription.account_number?.trim() || (formValue.phone?.trim() || null),
+        plan_amount: Number(subscription.plan_amount) || 0,
+        payment_due_day: subscription.payment_due_day ? Number(subscription.payment_due_day) : null,
       }))
-      .filter((subscription: any) => subscription.carrier && !Number.isNaN(subscription.plan_amount) && subscription.plan_amount > 0);
+      .filter((subscription: any) => subscription.carrier_id);
 
     // Create client first
     this.clientService.createClient(newClient).pipe(
@@ -136,7 +150,7 @@ export class ClientFormModal {
     ).subscribe({
       next: (response) => {
         console.log('Client and subscriptions created successfully:', response);
-        const subText = subscriptions.length > 0 ? ` with ${subscriptions.length} subscription(s)` : ' (no subscriptions)';
+        const subText = subscriptions.length > 0 ? ` with ${subscriptions.length} carrier account(s)` : '';
         alert(`Client created successfully${subText}!`);
         this.close.emit();
       },

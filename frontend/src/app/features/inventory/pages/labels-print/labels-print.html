@@ -1,0 +1,32 @@
+<div class="toolbar no-print">
+  @if (error()) {
+    <p class="error">{{ error() }}</p>
+  } @else {
+    <span>{{ count() }} {{ count() === 1 ? 'label' : 'labels' }}</span>
+    <button type="button" (click)="print()">Print</button>
+  }
+  @if (missing().length) {
+    <p class="error">No barcode yet, so no label: {{ missing().join(', ') }}. Make one in Inventory first.</p>
+  }
+</div>
+
+@for (page of pages(); track $index) {
+  <section class="label-page" [class.sheet]="isSheet()"
+           [style.padding-top.in]="size().sheet?.top" [style.padding-left.in]="size().sheet?.left"
+           [style.grid-template-columns]="isSheet() ? 'repeat(' + size().sheet!.cols + ', ' + size().w + 'in)' : null"
+           [style.column-gap.in]="size().sheet?.gap"
+           [style.height.in]="isSheet() ? null : size().h">
+    @for (l of page; track l.key) {
+      <div class="label" [style.width.in]="size().w" [style.height.in]="size().h" [class.tall]="size().h > 1.1">
+        @if (l.product; as p) {
+          <div class="top">
+            <span class="name">{{ p.name }}</span>
+            @if (showPrice()) { <span class="price">{{ money(p.price) }}</span> }
+          </div>
+          <app-barcode class="bars" [code]="p.barcode!" />
+          <div class="digits">{{ p.barcode }}</div>
+        }
+      </div>
+    }
+  </section>
+}

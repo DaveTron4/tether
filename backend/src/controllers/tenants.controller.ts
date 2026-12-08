@@ -34,7 +34,8 @@ const createTenant = async (req: AuthRequest, res: Response) => {
             subscription_status,
             subscription_tier,
             tax_rate,
-            currency
+            currency,
+            billing_exempt
         } = req.body;
 
         const result = await pool.query(
@@ -42,12 +43,12 @@ const createTenant = async (req: AuthRequest, res: Response) => {
                 store_name, subdomain, logo_url, theme_primary_color, theme_secondary_color,
                 contact_email, contact_phone, address_line1, address_city, address_state, address_zip,
                 stripe_customer_id, stripe_subscription_id, subscription_status, subscription_tier,
-                tax_rate, currency
+                tax_rate, currency, billing_exempt
             ) VALUES (
                 $1, $2, $3, $4, $5,
                 $6, $7, $8, $9, $10, $11,
                 $12, $13, $14, $15,
-                $16, $17
+                $16, $17, $18
             ) RETURNING *`,
             [
                 store_name,
@@ -66,7 +67,8 @@ const createTenant = async (req: AuthRequest, res: Response) => {
                 subscription_status,
                 subscription_tier,
                 tax_rate,
-                currency
+                currency,
+                billing_exempt === true
             ]
         );
         res.status(201).json(result.rows[0]);
@@ -96,7 +98,8 @@ const updateTenant = async (req: AuthRequest, res: Response) => {
             subscription_status,
             subscription_tier,
             tax_rate,
-            currency
+            currency,
+            billing_exempt
         } = req.body;
 
         const result = await pool.query(
@@ -118,6 +121,7 @@ const updateTenant = async (req: AuthRequest, res: Response) => {
                 subscription_tier = COALESCE($15, subscription_tier),
                 tax_rate = COALESCE($16, tax_rate),
                 currency = COALESCE($17, currency),
+                billing_exempt = COALESCE($19, billing_exempt),
                 updated_at = CURRENT_TIMESTAMP
             WHERE id = $18 RETURNING *`,
             [
@@ -138,7 +142,8 @@ const updateTenant = async (req: AuthRequest, res: Response) => {
                 subscription_tier,
                 tax_rate,
                 currency,
-                id
+                id,
+                typeof billing_exempt === 'boolean' ? billing_exempt : null
             ]
         );
         if (result.rows.length === 0) {

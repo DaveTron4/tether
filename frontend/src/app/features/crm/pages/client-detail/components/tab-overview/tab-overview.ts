@@ -1,133 +1,110 @@
-import {
-  ChangeDetectorRef,
-  Component,
-  Input,
-  OnChanges,
-  SimpleChanges,
-  inject,
-  signal,
-} from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { LucideAngularModule, Plus, RefreshCw, LUCIDE_ICONS, LucideIconProvider } from 'lucide-angular';
+import { Component, Input, OnChanges, SimpleChanges, computed, inject, signal } from '@angular/core';
+import { DatePipe } from '@angular/common';
 import { forkJoin } from 'rxjs';
-
-// Interfaces
 import { Client } from '../../../../../../shared/models/client.interface';
 import { Subscription } from '../../../../../../shared/models/subscription.interface';
 import { ClientSummary } from '../../../../../../shared/models/clientSummary.interface';
-
-// Services
+import { BillPayment } from '../../../../../../shared/models/billPayment.interface';
 import { SubscriptionService } from '../../../../../../core/services/subscription';
 import { ClientService } from '../../../../../../core/services/client';
-
-// Components
+import { BillPaymentService } from '../../../../../../core/services/bill-payment';
+import { PrintService } from '../../../../../../core/services/print';
 import { SubscriptionCard } from '../../../../components/subscription-card/subscription-card';
 import { SubscriptionFormModal } from '../../../../../../shared/components/subscriptions-form-modal/subscription-form-modal/subscription-form-modal';
+import { BillPaymentModal } from '../../../../../../shared/components/bill-payment-modal/bill-payment-modal';
+import { apiError, money, phone } from '../../../../../../shared/utils/format';
 
+// Customer page, first tab: what they owe the store, their carrier accounts and recent bill payments.
 @Component({
   selector: 'app-tab-overview',
-  imports: [CommonModule, SubscriptionCard, SubscriptionFormModal, LucideAngularModule],
+  imports: [DatePipe, SubscriptionCard, SubscriptionFormModal, BillPaymentModal],
   templateUrl: './tab-overview.html',
-  styleUrl: './tab-overview.css',
-  providers: [
-    {
-      provide: LUCIDE_ICONS,
-      multi: true,
-      useValue: new LucideIconProvider({ Plus, RefreshCw })
-    }
-  ]
 })
 export class TabOverview implements OnChanges {
   @Input() client: Client | null = null;
 
   private subscriptionService = inject(SubscriptionService);
   private clientService = inject(ClientService);
-  private cdr = inject(ChangeDetectorRef);
+  private billPaymentService = inject(BillPaymentService);
+  private printService = inject(PrintService);
+
+  money = money;
+  phone = phone;
 
   subscriptions = signal<Subscription[]>([]);
+  payments = signal<BillPayment[]>([]);
   summary = signal<ClientSummary | null>(null);
   loading = signal(false);
   error = signal<string | null>(null);
+  notice = signal<string | null>(null);
 
-  // Modal state
-  showCreateModal = signal(false);
-  showEditModal = signal(false);
-  selectedSubscription = signal<Subscription | undefined>(undefined);
+  // Modals
+  showAccountForm = signal<'create' | 'edit' | null>(null);
+  editing = signal<Subscription | undefined>(undefined);
+  payingAccount = signal<Subscription | null>(null);
+  showPayment = signal(false);
+
+  activeCount = computed(() => this.subscriptions().filter((s) => s.is_active).length);
+  attentionCount = computed(() => this.subscriptions().filter((s) => s.status === 'overdue' || s.status === 'due_soon').length);
 
   ngOnChanges(changes: SimpleChanges) {
-    if (changes['client'] && this.client?.id) {
-      this.loadData();
-    }
+    if (changes['client'] && this.client?.id) this.loadData();
   }
 
   loadData() {
-    if (!this.client?.id) return;
-
+    const id = this.client?.id;
+    if (!id) return;
     this.loading.set(true);
     this.error.set(null);
-
-    // Load both subscriptions and summary in parallel, but wait for both to complete
     forkJoin({
-      subscriptions: this.subscriptionService.getClientSubscriptions(this.client.id),
-      summary: this.clientService.getClientSummary(this.client.id)
+      subscriptions: this.subscriptionService.getClientSubscriptions(id),
+      summary: this.clientService.getClientSummary(id),
+      payments: this.billPaymentService.getPayments({ clientId: id }),
     }).subscribe({
-      next: (results) => {
-        console.log('Data loaded successfully:', results);
-        this.subscriptions.set(results.subscriptions);
-        this.summary.set(results.summary);
+      next: (r) => {
+        this.subscriptions.set(r.subscriptions);
+        this.summary.set(r.summary);
+        this.payments.set(r.payments.slice(0, 10));
         this.loading.set(false);
-        this.cdr.detectChanges();
       },
       error: (err) => {
-        console.error('Error loading data:', err);
-        this.error.set('Failed to load data. Please try again.');
+        this.error.set(apiError(err, 'Could not load this customer\'s accounts.'));
         this.loading.set(false);
-        this.cdr.detectChanges();
-      }
+      },
     });
-  }
-
-  refresh() {
-    this.loadData();
   }
 
   get balanceDue(): number {
     return this.summary()?.balanceDue || 0;
   }
 
-  get activeSubscriptionsCount(): number {
-    return this.subscriptions().filter(s => s.is_active).length;
+  addAccount() {
+    this.editing.set(undefined);
+    this.showAccountForm.set('create');
   }
 
-  get paidSubscriptionsCount(): number {
-    return this.subscriptions().filter(s => s.status === 'Paid').length;
+  editAccount(s: Subscription) {
+    this.editing.set(s);
+    this.showAccountForm.set('edit');
   }
 
-  get unpaidSubscriptionsCount(): number {
-    return this.subscriptions().filter(s => s.status === 'Unpaid' || s.status === 'Overdue').length;
-  }
-
-  onOpenCreateModal() {
-    console.log('Opening create modal, current state:', this.showCreateModal());
-    this.showCreateModal.set(true);
-    console.log('After set, state:', this.showCreateModal());
-  }
-
-  onOpenEditModal(subscription: Subscription) {
-    console.log('Opening edit modal for subscription:', subscription);
-    this.selectedSubscription.set(subscription);
-    this.showEditModal.set(true);
-    console.log('After set, edit state:', this.showEditModal());
-  }
-
-  onCloseModal() {
-    this.showCreateModal.set(false);
-    this.showEditModal.set(false);
-    this.selectedSubscription.set(undefined);
-  }
-
-  onSubscriptionSubmitted(subscription: Subscription) {
-    this.onCloseModal();
+  onAccountSaved() {
+    this.showAccountForm.set(null);
     this.loadData();
+  }
+
+  payBill(s: Subscription | null) {
+    this.payingAccount.set(s);
+    this.showPayment.set(true);
+  }
+
+  onPaid(p: BillPayment) {
+    this.showPayment.set(false);
+    this.notice.set(`Saved receipt #${p.receipt_number}: ${money(p.total_collected)} for ${p.carrier_name}.`);
+    this.loadData();
+  }
+
+  printReceipt(p: BillPayment) {
+    this.printService.printBillReceipt(p.id);
   }
 }

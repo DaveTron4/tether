@@ -1,8 +1,8 @@
 import type { Request, Response } from 'express';
 import type { AuthRequest } from '../models/authRequest.interface.js';
-import { stripe } from '../config/stripe.js';
+import { getStripe } from '../config/stripe.js';
 import { pool } from '../config/database.js';
-import { getTierFromPriceId, PLAN_FEATURES, normalizeSubscriptionTier, type SubscriptionTier } from '../config/plans.js';
+import { isKnownPriceId, PLAN_FEATURES, normalizeSubscriptionTier, type SubscriptionTier } from '../config/plans.js';
 import { provisionTenantFromCheckoutSession } from '../services/stripeProvisioning.service.js';
 import { retrieveSession } from '../services/stripeClient.service.js';
 import { handleInvoicePaid, handleInvoicePaymentFailed, handleSubscriptionUpdated, handleSubscriptionDeleted } from '../services/subscription.service.js';
@@ -28,10 +28,8 @@ const createCheckoutSession = async (req: Request, res: Response) => {
             return res.status(400).json({ error: 'Subdomain must be at least 3 characters, lowercase alphanumeric with hyphens only' });
         }
 
-        // validate price_id against known Stripe Price IDs
-        const validPriceIds = Object.keys(getTierFromPriceId as any).filter(key => key.startsWith('price_'));
-
-        if (!validPriceIds.includes(price_id)) {
+        // Validate price_id against the Stripe Price IDs configured in the environment
+        if (!isKnownPriceId(price_id)) {
             return res.status(400).json({ error: 'Invalid price_id' });
         }
 
@@ -52,7 +50,7 @@ const createCheckoutSession = async (req: Request, res: Response) => {
 
         const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:4200';
 
-        const session = await stripe.checkout.sessions.create({
+        const session = await getStripe().checkout.sessions.create({
             billing_address_collection: 'auto',
             mode: 'subscription',
             payment_method_types: ['card'],
@@ -90,7 +88,7 @@ const handleWebhook = async (req: Request, res: Response) => {
     let event: Stripe.Event;
 
     try {
-        event = stripe.webhooks.constructEvent(req.body, sig, WEBHOOK_SECRET);
+        event = getStripe().webhooks.constructEvent(req.body, sig, WEBHOOK_SECRET);
     } catch (err: any) {
         console.error('Webhook signature verification failed:', err.message);
         return res.status(400).json({ error: 'Webhook signature verification failed' });
@@ -157,7 +155,7 @@ const confirmCheckoutProvisioning = async (req: Request, res: Response) => {
 // checkout.session.completed → Create tenant + admin user
 const handleCheckoutCompleted = async (sessionFromEvent: Stripe.Checkout.Session) => {
     // Always retrieve the full session from Stripe to ensure metadata is included
-    const session = await stripe.checkout.sessions.retrieve(sessionFromEvent.id);
+    const session = await getStripe().checkout.sessions.retrieve(sessionFromEvent.id);
 
     await provisionTenantFromCheckoutSession(session);
 };
@@ -178,9 +176,13 @@ const createBillingPortalSession = async (req: AuthRequest, res: Response) => {
 
             // Get tenant's Stripe customer ID
             const tenantResult = await pool.query(
-            'SELECT stripe_customer_id FROM tenants WHERE id = $1',
+            'SELECT stripe_customer_id, billing_exempt FROM tenants WHERE id = $1',
             [req.user.tenant_id]
             );
+
+            if (tenantResult.rows[0]?.billing_exempt) {
+            return res.status(400).json({ error: 'This store is not billed, so there is nothing to manage' });
+            }
 
             if (tenantResult.rows.length === 0 || !tenantResult.rows[0].stripe_customer_id) {
             return res.status(404).json({ error: 'No billing account found for this tenant' });
@@ -188,7 +190,7 @@ const createBillingPortalSession = async (req: AuthRequest, res: Response) => {
 
             const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:4200';
 
-            const portalSession = await stripe.billingPortal.sessions.create({
+            const portalSession = await getStripe().billingPortal.sessions.create({
             customer: tenantResult.rows[0].stripe_customer_id,
             return_url: `${FRONTEND_URL}/settings/billing`,
             });
@@ -208,19 +210,20 @@ const getSubscriptionStatus = async (req: AuthRequest, res: Response) => {
         if (!req.user) return res.status(401).json({ error: 'Unauthorized' });
 
         const result = await pool.query(
-        'SELECT subscription_status, subscription_tier FROM tenants WHERE id = $1',
-        [req.user.tenant_id]
+            'SELECT subscription_status, subscription_tier, billing_exempt FROM tenants WHERE id = $1',
+            [req.user.tenant_id]
         );
 
         if (result.rows.length === 0) {
-        return res.status(404).json({ error: 'Tenant not found' });
+            return res.status(404).json({ error: 'Tenant not found' });
         }
 
-        const { subscription_status, subscription_tier } = result.rows[0];
+        const { subscription_status, subscription_tier, billing_exempt } = result.rows[0];
         const tier = normalizeSubscriptionTier(subscription_tier);
         const features = PLAN_FEATURES[tier];
 
-        return res.json({ subscription_status, subscription_tier: tier, features });
+        // billing_exempt stores (e.g. pilot stores) have no billing to manage, so the UI hides it
+        return res.json({ subscription_status, subscription_tier: tier, features, billing_exempt });
     } catch (err) {
         console.error('Error fetching subscription status:', err);
         return res.status(500).json({ error: 'Internal Server Error' });

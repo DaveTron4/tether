@@ -1,125 +1,98 @@
-import type { Response } from 'express';
+
+
 import type { AuthRequest } from '../models/authRequest.interface.js';
-import { pool } from '../config/database.js';
+import { inTransaction } from '../utils/transaction.js';
+import { HttpError } from '../utils/httpError.js';
+import * as repairs from '../services/repair.service.js';
 
-// Controller functions for managing repairs
+// Controller functions for repair tickets. The rules live in services/repair.service.ts.
 
-// Get all repairs
-const getAllRepairs = async (req: AuthRequest, res: Response) => {
-  try {
-        if (!req.user) return res.status(401).json({ error: 'Unauthorized' });
-        const result = await pool.query('SELECT * FROM repair_tickets WHERE tenant_id = $1 ORDER BY id ASC', [req.user.tenant_id]);
-        res.status(200).json(result.rows);
-    } catch (err) {
-        console.error('Error fetching repairs:', err);
-        res.status(500).json({ error: 'Internal Server Error' });
-    }  
-};
+// Each handler runs in one transaction (utils/transaction.ts).
+// Writes return the updated ticket so the screen can refresh from one response.
 
-// Get a single repair by ID
-const getRepairById = async (req: AuthRequest, res: Response) => {
-    try {
-        if (!req.user) return res.status(401).json({ error: 'Unauthorized' });
-        const { id } = req.params;
-        const result = await pool.query('SELECT * FROM repair_tickets WHERE id = $1 AND tenant_id = $2', 
-            [id, req.user.tenant_id]
-        );
-        
-        if (result.rows.length === 0) {
-            return res.status(404).json({ error: 'Repair not found' });
-        }
+const ticketId = (req: AuthRequest) => req.params['id'];
 
-        res.status(200).json(result.rows[0]);
-    } catch (err) {
-        console.error('Error fetching repair:', err);
-        res.status(500).json({ error: 'Internal Server Error'});
-    }
-};
+// GET /api/repairs?status=&active=true&client_id=&q=
+const getAllRepairs = inTransaction((db, actor, req) => repairs.listTickets(db, actor.tenantId, req.query));
 
-// Get repairs for a specific client
-const getRepairsByClientId = async (req: AuthRequest, res: Response) => {
-    try {
-        if (!req.user) return res.status(401).json({ error: 'Unauthorized' });
-        const { client_id } = req.query;
-        if (!client_id) {
-            return res.status(400).json({ error: 'Client ID  is required' });
-        }
+// GET /api/repairs/by-client?client_id=  (kept for the customer page)
+const getRepairsByClientId = inTransaction(async (db, actor, req) => {
+    if (!req.query['client_id']) throw new HttpError(400, 'Client ID is required');
+    return repairs.listTickets(db, actor.tenantId, { client_id: req.query['client_id'] });
+});
 
-        const result = await pool.query('SELECT * FROM repair_tickets WHERE client_id = $1 AND tenant_id = $2 ORDER BY created_at DESC', 
-            [client_id, req.user.tenant_id]
-        );
+// GET /api/repairs/technicians — staff who can be assigned to a repair
+const getTechnicians = inTransaction(async (db, actor) => {
+    const result = await db.query(
+        `SELECT id, COALESCE(full_name, username) AS name, role FROM users
+         WHERE tenant_id = $1 ORDER BY COALESCE(full_name, username)`,
+        [actor.tenantId]
+    );
+    return result.rows;
+});
 
-        res.status(200).json(result.rows);
-    } catch (err) {
-        console.error('Error fetching repairs for client:', err);
-        res.status(500).json({ error: 'Internal Server Error'});
-    }
-};
+// GET /api/repairs/:id — everything about one ticket (parts, payments, history)
+const getRepairById = inTransaction((db, actor, req) => repairs.getTicket(db, actor.tenantId, ticketId(req)));
 
-/// Create new repair ticket
-const createRepair = async (req: AuthRequest, res: Response) => {
-    try {
-        if (!req.user) return res.status(401).json({ error: 'Unauthorized' });
-        const { client_id, device_id, issue_description, status, estimated_cost, parts_cost, labor_cost, charge_amount, amount_paid } = req.body;
+// POST /api/repairs — intake
+const createRepair = inTransaction(async (db, actor, req) => {
+    const { ticketId: id, sale } = await repairs.createTicket(db, actor, req.body || {});
+    return { ticket: await repairs.getTicket(db, actor.tenantId, id), sale };
+}, 201);
 
-        // Validate required fields (Changed device_model to device_id)
-        if (!client_id || !device_id || !issue_description) {
-            return res.status(400).json({ error: 'Missing required fields' });
-        }
+// PUT /api/repairs/:id — edit details
+const updateRepair = inTransaction(async (db, actor, req) => {
+    await repairs.updateTicket(db, actor, ticketId(req), req.body || {});
+    return repairs.getTicket(db, actor.tenantId, ticketId(req));
+});
 
-        const result = await pool.query(
-            `INSERT INTO repair_tickets 
-            (tenant_id, client_id, device_id, issue_description, status, estimated_cost, parts_cost, labor_cost, charge_amount, amount_paid) 
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
-            [req.user.tenant_id, client_id, device_id, issue_description, status || 'Intake', estimated_cost || 0, parts_cost || 0, labor_cost || 0, charge_amount || 0, amount_paid || 0]
-        );
+// POST /api/repairs/:id/status  { status, note? }
+const changeStatus = inTransaction(async (db, actor, req) => {
+    await repairs.changeStatus(db, actor, ticketId(req), req.body?.status, req.body?.note);
+    return repairs.getTicket(db, actor.tenantId, ticketId(req));
+});
 
-        res.status(201).json(result.rows[0]);
-    } catch (err) {
-        console.error('Error creating repair:', err);
-        res.status(500).json({ error: 'Internal Server Error' });
-    }
-};
+// POST /api/repairs/:id/parts  { product_id, quantity? }
+const addPart = inTransaction(async (db, actor, req) => {
+    await repairs.addPart(db, actor, ticketId(req), req.body || {});
+    return repairs.getTicket(db, actor.tenantId, ticketId(req));
+});
 
-// Update an existing repair ticket
-const updateRepair = async (req: AuthRequest, res: Response) => {
-    try {
-        if (!req.user) return res.status(401).json({ error: 'Unauthorized' });
-        const { id } = req.params;
-        const { device_id, issue_description, status, estimated_cost, parts_cost, labor_cost, charge_amount, amount_paid } = req.body;
+// DELETE /api/repairs/:id/parts/:partId
+const removePart = inTransaction(async (db, actor, req) => {
+    await repairs.removePart(db, actor, ticketId(req), req.params['partId']);
+    return repairs.getTicket(db, actor.tenantId, ticketId(req));
+});
 
-        const result = await pool.query(
-            `UPDATE repair_tickets SET 
-                device_id = COALESCE($1, device_id), 
-                issue_description = COALESCE($2, issue_description), 
-                status = COALESCE($3, status), 
-                estimated_cost = COALESCE($4, estimated_cost),
-                parts_cost = COALESCE($5, parts_cost),
-                labor_cost = COALESCE($6, labor_cost),
-                charge_amount = COALESCE($7, charge_amount),
-                amount_paid = COALESCE($8, amount_paid)
-            WHERE id = $9 AND tenant_id = $10 RETURNING *`,
-            [device_id, issue_description, status, estimated_cost, parts_cost, labor_cost, charge_amount, amount_paid, id, req.user.tenant_id]
-        );
+// POST /api/repairs/:id/payments  { amount, payment_method }
+const takePayment = inTransaction(async (db, actor, req) => {
+    const sale = await repairs.takePayment(db, actor, ticketId(req), req.body || {});
+    return { ticket: await repairs.getTicket(db, actor.tenantId, ticketId(req)), sale };
+}, 201);
 
-        if (result.rows.length === 0) {
-            return res.status(404).json({ error: 'Repair not found' });
-        }
+// POST /api/repairs/:id/refunds  { amount, payment_method, reason? }  (admins)
+const refundPayment = inTransaction(async (db, actor, req) => {
+    await repairs.refundPayment(db, actor, ticketId(req), req.body || {});
+    return repairs.getTicket(db, actor.tenantId, ticketId(req));
+}, 201);
 
-        res.status(200).json(result.rows[0]);
-    } catch (err) {
-        console.error('Error updating repair:', err);
-        res.status(500).json({ error: 'Internal Server Error' });
-    }
-};
-
-// Delete a repair ticket
-// (Optional: Implement if needed) 
+// POST /api/repairs/:id/pickup  { payment?: { amount, payment_method }, allow_balance? }
+const pickUp = inTransaction(async (db, actor, req) => {
+    const { sale } = await repairs.pickUp(db, actor, ticketId(req), req.body || {});
+    return { ticket: await repairs.getTicket(db, actor.tenantId, ticketId(req)), sale };
+});
 
 export default {
     getAllRepairs,
-    getRepairById,
     getRepairsByClientId,
+    getTechnicians,
+    getRepairById,
     createRepair,
-    updateRepair
+    updateRepair,
+    changeStatus,
+    addPart,
+    removePart,
+    takePayment,
+    refundPayment,
+    pickUp,
 };

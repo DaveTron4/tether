@@ -1,0 +1,173 @@
+<div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="bill-title">
+  <div class="my-4 w-full max-w-2xl rounded-lg bg-white shadow-xl">
+    <div class="flex items-center justify-between border-b border-gray-200 px-6 py-4">
+      <h2 id="bill-title" class="text-xl font-semibold text-gray-900">Bill payment</h2>
+      <button type="button" aria-label="Close" (click)="close.emit()" class="text-2xl leading-none text-gray-500 hover:text-gray-900">&times;</button>
+    </div>
+
+    <form (submit)="$event.preventDefault(); onSubmit()" novalidate class="space-y-6 px-6 py-5">
+      <!-- ============ 1. ACCOUNT ============ -->
+      <section>
+        <h3 class="step-title"><span class="step-number">1</span> Account</h3>
+
+        @if (mode() === 'saved') {
+          @if (selected(); as a) {
+            <div class="rounded-lg border border-primary/30 bg-primary-light/40 px-4 py-3">
+              <div class="flex items-start justify-between gap-3">
+                <div>
+                  <p class="font-semibold text-gray-900">{{ a.carrier }} · <span class="font-mono">{{ phone(a.account_number) || 'No number' }}</span></p>
+                  <p class="text-sm text-gray-600">{{ a.client_name }}@if (a.account_name && a.account_name !== a.client_name) { · on account: {{ a.account_name }} }</p>
+                  <p class="mt-1 text-sm text-gray-600">
+                    <span class="status-badge {{ statusStyles[a.status] }}">{{ statusLabels[a.status] }}</span>
+                    @if (a.next_due_date) { <span class="ml-1">Due {{ shortDate(a.next_due_date) }}</span> }
+                    @if (a.last_payment_at) { <span class="ml-1">· last paid {{ money(a.last_payment_amount) }}</span> }
+                  </p>
+                </div>
+                @if (!account) {
+                  <button type="button" (click)="changeAccount()" class="text-sm font-medium text-primary hover:underline">Change</button>
+                }
+              </div>
+              @if (a.has_pin) {
+                <p class="mt-2 text-sm text-gray-700">PIN:
+                  @if (pin() !== null) { <span class="font-mono font-semibold">{{ pin() }}</span> }
+                  @else { <button type="button" (click)="showPin()" class="font-medium text-primary hover:underline">Show</button> }
+                </p>
+              }
+            </div>
+          } @else {
+            <input type="search" autocomplete="off" placeholder="Phone number, account number or customer name…" aria-label="Find account"
+                   class="w-full" [value]="search()" (input)="onSearch($any($event.target).value)" />
+            @if (results().length > 0) {
+              <ul class="mt-2 divide-y divide-gray-100 rounded-lg border border-gray-200">
+                @for (a of results(); track a.id) {
+                  <li>
+                    <button type="button" (click)="selectAccount(a)" class="flex w-full items-center justify-between gap-3 px-4 py-2 text-left hover:bg-gray-50">
+                      <span>
+                        <span class="font-medium text-gray-900">{{ a.carrier }}</span>
+                        <span class="ml-2 font-mono text-sm text-gray-700">{{ phone(a.account_number) }}</span>
+                        <span class="block text-sm text-gray-500">{{ a.client_name }}</span>
+                      </span>
+                      <span class="text-right text-sm">
+                        <span class="status-badge {{ statusStyles[a.status] }}">{{ statusLabels[a.status] }}</span>
+                        <span class="block text-gray-600">{{ money(a.plan_amount) }}</span>
+                      </span>
+                    </button>
+                  </li>
+                }
+              </ul>
+            } @else if (search().trim().length >= 2 && !searching()) {
+              <p class="mt-2 text-sm text-gray-500">No saved account found.</p>
+            }
+            <button type="button" (click)="useTypedNumber()" class="mt-2 text-sm font-medium text-primary hover:underline">+ Pay a number that isn't saved</button>
+          }
+        } @else {
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2" [formGroup]="numberForm">
+            <label class="field">Carrier *
+              <select formControlName="carrier_id">
+                <option [ngValue]="null" disabled>Choose…</option>
+                @for (c of carriers(); track c.id) { <option [ngValue]="c.id">{{ c.name }}</option> }
+              </select>
+            </label>
+            <label class="field">Phone / account number *
+              <input formControlName="account_number" autocomplete="off" inputmode="tel" />
+            </label>
+          </div>
+          @if (carriers().length === 0) {
+            <p class="mt-2 text-sm text-amber-700">No carriers set up yet. An admin can add them under Bill pay → Setup.</p>
+          }
+
+          <!-- Optional: whose account it is, to save it for next time and for reminders -->
+          <div class="mt-3">
+            @if (linkedClient(); as c) {
+              <div class="flex items-center justify-between rounded-lg border border-gray-200 px-3 py-2 text-sm">
+                <span>Customer: <span class="font-medium">{{ c.full_name }}</span> {{ phone(c.phone_number) }}</span>
+                @if (!clientId) { <button type="button" (click)="linkedClient.set(null)" class="text-primary hover:underline">Remove</button> }
+              </div>
+              <div class="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-3" [formGroup]="numberForm">
+                <label class="flex items-center gap-2 text-sm text-gray-700 sm:col-span-3">
+                  <input type="checkbox" formControlName="save_account" class="h-4 w-4" /> Save this account to the customer (for next time and reminders)
+                </label>
+                @if (numberForm.controls.save_account.value) {
+                  <label class="field">Due day of month
+                    <input formControlName="payment_due_day" type="number" min="1" max="31" />
+                  </label>
+                  <label class="field">Account PIN
+                    <input formControlName="account_pin" autocomplete="off" />
+                    <span class="text-xs font-normal text-gray-500">Stored encrypted</span>
+                  </label>
+                }
+              </div>
+            } @else {
+              <div class="relative">
+                <input type="search" autocomplete="off" placeholder="Customer (optional): name or phone…" aria-label="Find customer"
+                       class="w-full" [value]="clientSearch()" (input)="clientSearch.set($any($event.target).value)" />
+                @if (clientMatches().length > 0) {
+                  <ul class="absolute z-10 mt-1 w-full rounded-lg border border-gray-200 bg-white shadow-lg">
+                    @for (c of clientMatches(); track c.id) {
+                      <li><button type="button" (click)="linkClient(c)" class="flex w-full justify-between px-4 py-2 text-left hover:bg-gray-50">
+                        <span class="font-medium">{{ c.full_name }}</span><span class="text-sm text-gray-500">{{ phone(c.phone_number) }}</span>
+                      </button></li>
+                    }
+                  </ul>
+                }
+              </div>
+            }
+          </div>
+          <button type="button" (click)="useSavedAccount()" class="mt-2 text-sm font-medium text-primary hover:underline">Search saved accounts instead</button>
+        }
+      </section>
+
+      <!-- ============ 2. PAYMENT ============ -->
+      @if (ready()) {
+        <section [formGroup]="form">
+          <h3 class="step-title"><span class="step-number">2</span> Payment</h3>
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <label class="field">Bill amount ($) *
+              <input formControlName="amount" type="number" min="0.01" step="0.01" inputmode="decimal" />
+              <span class="text-xs font-normal text-gray-500">Sent to {{ carrier()?.name || 'the carrier' }}</span>
+            </label>
+            <label class="field">Store fee ($)
+              <input formControlName="customer_fee" type="number" min="0" step="0.01" inputmode="decimal" />
+              <span class="text-xs font-normal text-gray-500">Set to 0 to waive it</span>
+            </label>
+            <label class="field">Paid with
+              <select formControlName="payment_method">
+                @for (m of paymentMethods(); track m) { <option [value]="m">{{ m }}</option> }
+              </select>
+            </label>
+            <label class="field">Sent through
+              <select formControlName="payment_service_id">
+                <option [ngValue]="null">Not recorded</option>
+                @for (s of services(); track s.id) { <option [ngValue]="s.id">{{ s.name }}</option> }
+              </select>
+            </label>
+            <label class="field sm:col-span-2">Confirmation number
+              <input formControlName="confirmation_number" autocomplete="off" placeholder="From the carrier or payment site" />
+              <span class="text-xs font-normal text-gray-500">You can add it later if you pay after the customer leaves.</span>
+            </label>
+          </div>
+
+          <div class="mt-4 flex items-center justify-between rounded-lg bg-gray-50 px-4 py-3">
+            <span class="text-gray-700">Collect from customer</span>
+            <span class="text-2xl font-bold text-gray-900" data-testid="bill-total">{{ money(total()) }}</span>
+          </div>
+        </section>
+      }
+
+      @if (error()) {
+        <div class="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700" role="alert">{{ error() }}</div>
+      }
+
+      <div class="flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 pt-5">
+        <label class="flex items-center gap-2 text-sm text-gray-700">
+          <input type="checkbox" [formControl]="printReceipt" class="h-4 w-4" />
+          Print receipt
+        </label>
+        <div class="flex gap-3">
+          <button type="button" (click)="close.emit()" class="btn-outline">Cancel</button>
+          <button type="submit" [disabled]="saving() || !ready()" class="btn-primary-action">{{ saving() ? 'Saving…' : 'Save payment' }}</button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>

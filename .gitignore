@@ -1,10 +1,10 @@
 *node_modules
 .env
 
-# Compiled output
-/dist
+# Compiled output (in any folder: backend/dist, frontend/dist...)
+dist/
 /tmp
-/out-tsc
+out-tsc/
 /bazel-out
 
 # Node
@@ -31,10 +31,11 @@ yarn-error.log
 .history/*
 
 # Miscellaneous
-/.angular/cache
+# Angular build cache
+.angular/
 .sass-cache/
 /connect.lock
-/coverage
+coverage/
 /libpeerconnection.log
 testem.log
 /typings

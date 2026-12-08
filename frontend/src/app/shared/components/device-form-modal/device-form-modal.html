@@ -54,7 +54,7 @@
 
       <div class="flex justify-end gap-3 border-t border-gray-200 pt-5">
         <button type="button" (click)="close.emit()" class="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">Cancel</button>
-        <button type="submit" [disabled]="loading" class="rounded-lg bg-primary px-4 py-2 text-sm text-white hover:bg-primary-dark disabled:opacity-50">
+        <button type="submit" [disabled]="loading" class="rounded-lg bg-primary px-4 py-2 text-sm text-on-primary hover:bg-primary-dark disabled:opacity-50">
           {{ loading ? 'Saving...' : (mode === 'create' ? 'Register Device' : 'Save Changes') }}
         </button>
       </div>

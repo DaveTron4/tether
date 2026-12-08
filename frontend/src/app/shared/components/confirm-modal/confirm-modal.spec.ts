@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { testProviders } from '../../../../testing/providers';
 
 import { ConfirmModal } from './confirm-modal';
 
@@ -8,7 +9,8 @@ describe('ConfirmModal', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [ConfirmModal]
+      imports: [ConfirmModal],
+      providers: testProviders,
     })
     .compileComponents();
 

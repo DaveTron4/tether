@@ -1,0 +1,179 @@
+<div class="page">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h1 class="page-title">Bill pay</h1>
+      <p class="page-subtitle">
+        Carrier bills paid for customers
+        @if (overdueCount() > 0) { · <span class="font-semibold text-red-700">{{ overdueCount() }} overdue</span> }
+        @if (missingConfirmation().length > 0) { · <span class="font-semibold text-amber-700">{{ missingConfirmation().length }} missing a confirmation number</span> }
+      </p>
+    </div>
+    <button type="button" (click)="newPayment()" class="btn-primary-action">+ New payment</button>
+  </div>
+
+  <div class="tab-nav" role="tablist">
+    <button type="button" role="tab" class="tab-button" [class.active]="view() === 'payments'" [attr.aria-selected]="view() === 'payments'" (click)="showView('payments')">Payments</button>
+    <button type="button" role="tab" class="tab-button" [class.active]="view() === 'due'" [attr.aria-selected]="view() === 'due'" (click)="showView('due')">
+      Due @if (due().length) { <span class="ml-1 rounded-full bg-gray-200 px-2 text-xs">{{ due().length }}</span> }
+    </button>
+    @if (isAdmin()) {
+      <button type="button" role="tab" class="tab-button" [class.active]="view() === 'report'" [attr.aria-selected]="view() === 'report'" (click)="showView('report')">Commission</button>
+      <button type="button" role="tab" class="tab-button" [class.active]="view() === 'setup'" [attr.aria-selected]="view() === 'setup'" (click)="showView('setup')">Setup</button>
+    }
+  </div>
+
+  @if (notice()) {
+    <div class="flex items-start justify-between gap-3 rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-800" role="status">
+      {{ notice() }}
+      <button type="button" aria-label="Dismiss" (click)="notice.set(null)" class="text-green-800">&times;</button>
+    </div>
+  }
+  @if (error()) {
+    <div class="flex items-start justify-between gap-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700" role="alert">
+      {{ error() }}
+      <button type="button" aria-label="Dismiss" (click)="error.set(null)">&times;</button>
+    </div>
+  }
+
+  @switch (view()) {
+    @case ('payments') {
+      <!-- ============ PAYMENTS ============ -->
+      <div class="flex flex-wrap items-end gap-3">
+        <label class="field">Day
+          <input type="date" [value]="day()" (change)="onDayChange($any($event.target).value)" />
+        </label>
+        <label class="field min-w-64 flex-1">Search all payments
+          <input type="search" placeholder="Receipt #, phone, account, confirmation or name…" aria-label="Search payments"
+                 [value]="search()" (input)="onSearch($any($event.target).value)" />
+        </label>
+      </div>
+
+      @if (!search()) {
+        <div class="grid grid-cols-2 gap-3 md:grid-cols-4">
+          <div class="panel"><p class="text-xs text-gray-500">Payments</p><p class="text-2xl font-bold">{{ dayTotals().count }}</p></div>
+          <div class="panel"><p class="text-xs text-gray-500">Collected</p><p class="text-2xl font-bold">{{ money(dayTotals().collected) }}</p></div>
+          <div class="panel"><p class="text-xs text-gray-500">Owed to carriers</p><p class="text-2xl font-bold">{{ money(dayTotals().bills) }}</p></div>
+          <div class="panel"><p class="text-xs text-gray-500">Store fees</p><p class="text-2xl font-bold">{{ money(dayTotals().fees) }}</p></div>
+        </div>
+      }
+
+      <div class="overflow-x-auto rounded-lg border border-gray-200 bg-white">
+        <table class="w-full text-left text-sm">
+          <thead class="bg-gray-50 text-xs text-gray-500">
+            <tr>
+              <th class="px-3 py-2">#</th>
+              <th class="px-3 py-2">Time</th>
+              <th class="px-3 py-2">Account</th>
+              <th class="px-3 py-2 text-right">Bill</th>
+              <th class="px-3 py-2 text-right">Fee</th>
+              <th class="px-3 py-2">Paid with</th>
+              <th class="px-3 py-2">Confirmation</th>
+              <th class="px-3 py-2"></th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-gray-100">
+            @for (p of payments(); track p.id) {
+              <tr [class.opacity-50]="p.status === 'Voided'">
+                <td class="px-3 py-2 font-semibold">{{ p.receipt_number }}</td>
+                <td class="whitespace-nowrap px-3 py-2 text-gray-600">{{ p.paid_at | date: (search() ? 'MMM d, h:mm a' : 'h:mm a') }}</td>
+                <td class="px-3 py-2">
+                  <span class="font-medium">{{ p.carrier_name }}</span>
+                  <span class="ml-1 font-mono">{{ phone(p.account_number) }}</span>
+                  @if (p.client_name) {
+                    <a [routerLink]="['/clients', p.client_id]" class="block text-xs text-primary hover:underline">{{ p.client_name }}</a>
+                  }
+                  @if (p.payment_service_name) { <span class="block text-xs text-gray-500">via {{ p.payment_service_name }}</span> }
+                </td>
+                <td class="px-3 py-2 text-right">{{ money(p.amount_paid) }}</td>
+                <td class="px-3 py-2 text-right">{{ money(p.customer_fee) }}</td>
+                <td class="px-3 py-2">{{ p.payment_method }}</td>
+                <td class="px-3 py-2">
+                  @if (p.status === 'Voided') {
+                    <span class="status-badge bg-gray-200 text-gray-700" [title]="p.void_reason ?? ''">Voided</span>
+                  } @else if (editingConfirmation() === p.id) {
+                    <form class="flex gap-1" (submit)="$event.preventDefault(); saveConfirmation(p)">
+                      <input class="w-36 py-1" aria-label="Confirmation number" [value]="confirmationDraft()"
+                             (input)="confirmationDraft.set($any($event.target).value)" autofocus />
+                      <button type="submit" class="btn-outline py-1">Save</button>
+                      <button type="button" class="px-1 text-gray-500" (click)="editingConfirmation.set(null)" aria-label="Cancel">&times;</button>
+                    </form>
+                  } @else if (p.confirmation_number) {
+                    <span class="font-mono">{{ p.confirmation_number }}</span>
+                    @if (isAdmin()) { <button type="button" class="ml-1 text-xs text-primary hover:underline" (click)="startConfirmation(p)">Edit</button> }
+                  } @else {
+                    <button type="button" class="status-badge bg-amber-100 text-amber-800 hover:bg-amber-200" (click)="startConfirmation(p)">+ Add</button>
+                  }
+                </td>
+                <td class="whitespace-nowrap px-3 py-2 text-right">
+                  <button type="button" class="text-primary hover:underline" (click)="printReceipt(p)">Print</button>
+                  @if (isAdmin() && p.status === 'Paid') {
+                    <button type="button" class="ml-3 text-red-700 hover:underline" (click)="voidPayment(p)">Void</button>
+                  }
+                </td>
+              </tr>
+            } @empty {
+              <tr><td colspan="8" class="px-3 py-8 text-center text-gray-500">
+                {{ loading() ? 'Loading…' : (search() ? 'No payments match.' : 'No payments on this day.') }}
+              </td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+
+    @case ('due') {
+      <!-- ============ DUE ============ -->
+      <p class="text-sm text-gray-600">Saved accounts that are overdue or due soon. Customers who agreed get an email reminder (see <a routerLink="/reminders" class="text-primary hover:underline">Reminders</a>).</p>
+      <div class="overflow-x-auto rounded-lg border border-gray-200 bg-white">
+        <table class="w-full text-left text-sm">
+          <thead class="bg-gray-50 text-xs text-gray-500">
+            <tr>
+              <th class="px-3 py-2">Customer</th>
+              <th class="px-3 py-2">Account</th>
+              <th class="px-3 py-2">Due</th>
+              <th class="px-3 py-2 text-right">Plan</th>
+              <th class="px-3 py-2">Last paid</th>
+              <th class="px-3 py-2"></th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-gray-100">
+            @for (a of due(); track a.id) {
+              <tr>
+                <td class="px-3 py-2">
+                  <a [routerLink]="['/clients', a.client_id]" class="font-medium text-primary hover:underline">{{ a.client_name }}</a>
+                  <span class="block text-xs text-gray-500">{{ phone(a.client_phone) }}</span>
+                </td>
+                <td class="px-3 py-2"><span class="font-medium">{{ a.carrier }}</span> <span class="font-mono">{{ phone(a.account_number) }}</span></td>
+                <td class="px-3 py-2">
+                  <span class="status-badge {{ statusStyles[a.status] }}">{{ statusLabels[a.status] }}</span>
+                  <span class="ml-1 text-gray-600">
+                    @if (a.status === 'overdue') { {{ a.days_overdue }} day{{ a.days_overdue === 1 ? '' : 's' }} late }
+                    @else if (a.days_until_due === 0) { today }
+                    @else { {{ shortDate(a.next_due_date) }} }
+                  </span>
+                </td>
+                <td class="px-3 py-2 text-right">{{ money(a.plan_amount) }}</td>
+                <td class="px-3 py-2 text-gray-600">{{ a.last_payment_at ? (a.last_payment_at | date: 'MMM d') : 'Never' }}</td>
+                <td class="px-3 py-2 text-right"><button type="button" class="btn-outline py-1" (click)="newPayment(a)">Pay</button></td>
+              </tr>
+            } @empty {
+              <tr><td colspan="6" class="px-3 py-8 text-center text-gray-500">{{ dueLoading() ? 'Loading…' : 'Nothing due right now.' }}</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+
+    @case ('report') {
+      <app-commission-report />
+    }
+
+    @case ('setup') {
+      <app-bill-setup />
+    }
+  }
+</div>
+
+@if (showPayment()) {
+  <app-bill-payment-modal [account]="payAccount()" (close)="showPayment.set(false)" (submitted)="onPaid($event)" />
+}

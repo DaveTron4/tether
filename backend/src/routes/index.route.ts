@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { pool } from '../config/database.js';
 import { isSuperAdmin, verifyToken } from '../middleware/auth.middleware.js';
 import { requireActiveSubscription } from '../middleware/subscription.middleware.js';
 import { requireFeature } from '../middleware/featureGate.middleware.js';
@@ -6,8 +7,8 @@ import { requireFeature } from '../middleware/featureGate.middleware.js';
 // Route imports
 import authRoutes from './auth.route.js';
 import clientRoutes from './clients.route.js';
-import deviceRoutes from './device.route.js'; // 👈 1. Import device routes
-import paymentHistoryRoutes from './paymentHistory.route.js';
+import deviceRoutes from './device.route.js';
+import billPaymentRoutes from './billPayment.route.js';
 import subscriptionRoutes from './subscription.route.js';
 import productRouter from './product.route.js';
 import repairRoutes from './repair.route.js';
@@ -15,6 +16,11 @@ import saleRoutes from './sale.route.js';
 import tenantRoutes from './tenants.route.js';
 import userRoutes from './user.route.js';
 import stripeRoutes from './stripe.route.js';
+import settingsRoutes from './settings.route.js';
+import endOfDayRoutes from './endOfDay.route.js';
+import reminderRoutes from './reminder.route.js';
+import publicRoutes from './public.route.js';
+import dashboardController from '../controllers/dashboard.controller.js';
 
 const router = Router();
 
@@ -31,10 +37,10 @@ router.use('/auth', authRoutes);
 router.use('/clients', verifyToken as any, requireActiveSubscription as any, clientRoutes);
 
 // Device routes
-router.use('/devices', verifyToken as any, requireActiveSubscription as any, deviceRoutes); // 👈 2. Register device routes
+router.use('/devices', verifyToken as any, requireActiveSubscription as any, deviceRoutes);
 
-// Payment History routes
-router.use('/payment-histories', verifyToken as any, requireActiveSubscription as any, paymentHistoryRoutes);
+// Carrier bill payments (carriers, payment services, payments, report)
+router.use('/bill-payments', verifyToken as any, requireActiveSubscription as any, requireFeature('subscriptions') as any, billPaymentRoutes);
 
 // Subscription routes
 router.use('/subscriptions', verifyToken as any, requireActiveSubscription as any, requireFeature('subscriptions') as any, subscriptionRoutes);
@@ -48,12 +54,33 @@ router.use('/repairs', verifyToken as any, requireActiveSubscription as any, req
 // Sale routes
 router.use('/sales', verifyToken as any, requireActiveSubscription as any, saleRoutes);
 
+// End of day (every plan: closing the register is part of checkout)
+router.use('/end-of-day', verifyToken as any, requireActiveSubscription as any, endOfDayRoutes);
+
+// Home dashboard (every plan)
+router.get('/dashboard', verifyToken as any, requireActiveSubscription as any, dashboardController.get as any);
+
+// Customer reminders (every plan)
+router.use('/reminders', verifyToken as any, requireActiveSubscription as any, reminderRoutes);
+
+// Public pages reached from customer emails (no login)
+router.use('/public', publicRoutes);
+
 // User routes
 router.use('/users', verifyToken as any, requireActiveSubscription as any, userRoutes);
 
-// Health check route
-router.get('/health', (req, res) => {
-  res.json({ status: 'ok', timestamp: new Date().toISOString() });
+// Store settings routes
+router.use('/settings', verifyToken as any, requireActiveSubscription as any, settingsRoutes);
+
+// Health check: the hosting provider calls this before sending traffic to a new deploy,
+// so it also checks the database answers
+router.get('/health', async (req, res) => {
+  try {
+    await pool.query('SELECT 1');
+    res.json({ status: 'ok', timestamp: new Date().toISOString() });
+  } catch {
+    res.status(503).json({ status: 'database unavailable' });
+  }
 });
 
 export default router;

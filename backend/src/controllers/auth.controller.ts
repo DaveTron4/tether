@@ -15,51 +15,41 @@ const login = async (req: Request, res: Response) => {
             return res.status(400).json({ error: 'Missing username or password in request body' });
         }
 
-        let result;
-
-        if (subdomain) {
-            // Multi-tenant login: scope by subdomain
-            result = await pool.query(
-                `SELECT u.*, t.subdomain 
-                 FROM users u 
-                 JOIN tenants t ON u.tenant_id = t.id 
-                 WHERE u.username = $1 AND t.subdomain = $2`,
-                [username, subdomain]
-            );
-        } else {
-            // Localhost / single-tenant fallback: find by username only
-            // If multiple users share the same username across tenants, this picks the first match
-            result = await pool.query(
-                `SELECT u.*, t.subdomain 
-                 FROM users u 
-                 JOIN tenants t ON u.tenant_id = t.id 
-                 WHERE u.username = $1 
-                 LIMIT 1`,
-                [username]
-            );
+        // Every login names its store (the "Store ID", which is the tenant's subdomain).
+        // Usernames are only unique within a store, so without it we could log into the wrong one.
+        if (!subdomain || typeof subdomain !== 'string') {
+            return res.status(400).json({ error: 'Missing store ID' });
         }
 
+        const result = await pool.query(
+            `SELECT u.*, t.subdomain
+             FROM users u
+             JOIN tenants t ON u.tenant_id = t.id
+             WHERE u.username = $1 AND t.subdomain = $2`,
+            [username, subdomain.trim().toLowerCase()]
+        );
+
         if (result.rows.length === 0) {
-            return res.status(401).json({ error: 'Invalid username or password' });
+            return res.status(401).json({ error: 'Invalid store ID, username or password' });
         }
 
         const user = result.rows[0];
         const isPasswordValid = await bcrypt.compare(password, user.password_hash);
 
         if (!isPasswordValid) {
-            return res.status(401).json({ error: 'Invalid username or password' });
+            return res.status(401).json({ error: 'Invalid store ID, username or password' });
         }  
 
         const tokenPayload = { id: user.id, tenant_id: user.tenant_id, username: user.username, role: user.role };
         const JWT_SECRET = process.env.JWT_SECRET;
         if (!JWT_SECRET) return res.status(500).json({ error: 'Server misconfigured: JWT secret missing' });
-        const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '1h';
+        const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '12h';
 
         const token = jwt.sign(tokenPayload, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN } as jwt.SignOptions);
         return res.json({ 
             message: 'Login successful', 
             token: token,
-            user: { id: user.id, username: user.username, fullName: user.full_name, role: user.role, tenantId: user.tenant_id }
+            user: { id: user.id, username: user.username, fullName: user.full_name, role: user.role, tenantId: user.tenant_id, storeId: user.subdomain }
         });
 
     } catch (err) {

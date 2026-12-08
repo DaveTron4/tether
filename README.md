@@ -42,14 +42,17 @@ Tether is a multi-tenant B2B SaaS application built for independent cell phone r
 - [x] **Stripe Integration** — Checkout sessions, webhook handling, billing portal, and subscription status sync
 - [x] **Feature Gating** — Tier-based module access (`requireFeature`) and entity limits (`requireLimit`) enforced via middleware
 - [x] **Frontend** — Angular SPA with auth guards, feature guards, interceptors, responsive layouts, and Tailwind CSS v4
+- [x] **Redesign** — Light and dark mode, each store's own colors, labeled menu, home dashboard with today's numbers and a 14-day chart, product grid at checkout. See [`docs/DESIGN.md`](docs/DESIGN.md)
 
 ### 🔲 Upcoming
-- [ ] **Frontend White-Labeling** — Subdomain detection, branding API, dynamic Tailwind CSS variables via Angular Signals
+- [ ] **Frontend White-Labeling** — Subdomain detection and logo upload (store colors are done: Settings → Store colors)
 - [ ] **Branding API** — Public `GET /api/tenants/brand?subdomain=` endpoint for unauthenticated branding fetch
 - [ ] **Row-Level Security** — PostgreSQL RLS policies per tenant
+
+> The current MVP plan is in [`docs/MVP_PLAN.md`](docs/MVP_PLAN.md).
 - [ ] **Multi-Location Support** — Multiple store locations per tenant with per-location inventory, employees, and analytics
 - [ ] **Reporting & Analytics** — Sales reports, inventory alerts, repair metrics
-- [ ] **Email Campaigns** — Personalized automated emails for reminders, promotions, and notifications
+- [ ] **Email Campaigns** — Promotions and other marketing emails (reminders are done: see MVP step 6)
 
 ## 🏗️ Project Structure
 
@@ -61,17 +64,35 @@ tether/
 │   ├── nodemon.json
 │   ├── package.json
 │   ├── tsconfig.json
+│   ├── migrations/              # The database schema, as numbered .sql files
+│   │   ├── 001_initial_schema.sql
+│   │   ├── 002_mvp_foundation.sql
+│   │   ├── 003_repair_workflow.sql
+│   │   ├── 004_bill_payments.sql
+│   │   ├── 005_checkout.sql
+│   │   ├── 006_store_tax_default.sql
+│   │   ├── 007_end_of_day.sql
+│   │   ├── 008_day_close_preferences.sql
+│   │   └── 009_reminders.sql
 │   └── src/
 │       ├── index.ts
 │       ├── config/
 │       │   ├── database.ts
 │       │   ├── plans.ts
-│       │   ├── reset.ts
 │       │   └── stripe.ts
+│       ├── db/
+│       │   ├── migrate.ts       # Migration runner
+│       │   ├── migrate.cli.ts   # npm run db:migrate
+│       │   └── reset.ts         # npm run db:reset (dev only: wipe + migrate + seed)
+│       ├── scripts/
+│       │   └── createStore.ts   # npm run store:create
+│       ├── utils/
+│       │   ├── crypto.ts        # Field encryption (device passcodes)
+│       │   └── tenantRefs.ts    # Checks that IDs belong to the caller's store
 │       ├── controllers/
 │       │   ├── auth.controller.ts
 │       │   ├── client.controller.ts
-│       │   ├── paymentHistory.controller.ts
+│       │   ├── billPayment.controller.ts
 │       │   ├── product.controller.ts
 │       │   ├── repair.controller.ts
 │       │   ├── sale.controller.ts
@@ -79,8 +100,6 @@ tether/
 │       │   ├── subscription.controller.ts
 │       │   ├── tenants.controller.ts
 │       │   └── user.controller.ts
-│       ├── data/
-│       │   └── schema.sql
 │       ├── middleware/
 │       │   ├── auth.middleware.ts
 │       │   ├── featureGate.middleware.ts
@@ -99,7 +118,7 @@ tether/
 │           ├── auth.route.ts
 │           ├── clients.route.ts
 │           ├── index.route.ts
-│           ├── paymentHistory.route.ts
+│           ├── billPayment.route.ts
 │           ├── product.route.ts
 │           ├── repair.route.ts
 │           ├── sale.route.ts
@@ -168,7 +187,7 @@ tether/
 │                   ├── authResponse.interface.ts
 │                   ├── client.interface.ts
 │                   ├── clientSummary.interface.ts
-│                   ├── paymentHistory.interface.ts
+│                   ├── billPayment.interface.ts
 │                   ├── product.interface.ts
 │                   ├── repair.interface.ts
 │                   ├── sale.interface.ts
@@ -208,8 +227,12 @@ tether/
 | **Admin** | Full access within their tenant, register employees |
 | **Employee** | Operational access within their tenant (CRM, inventory, sales, repairs) |
 
+### Logging in
+Every login names its store with a **Store ID** (the tenant's `subdomain` value, e.g. `mainstreet`).
+Usernames are only unique within a store. The login page remembers the Store ID on each device.
+
 ### Flow
-1. **Superadmin** creates a new tenant and its first admin user (protected by `x-super-admin-secret` header)
+1. **Superadmin** creates a new tenant and its first admin user (protected by `x-super-admin-secret` header), or a store is created with `npm run store:create`
 2. **Admin** logs in and registers employees for their tenant (protected by `verifyToken` + `isAdmin` middleware)
 3. **Employees** log in and work within their tenant's data (protected by `verifyToken` middleware)
 4. No public registration — accounts are created by authorized users only
@@ -255,6 +278,11 @@ Feature access is enforced at **two layers**:
 | `requireActiveSubscription` | Blocks all access if subscription is inactive | Applied to all protected routes |
 | `requireFeature('repairs')` | Blocks repair endpoints for Starter tenants | Applied to `/api/repairs` |
 | `requireLimit('maxClients')` | Blocks client creation at plan cap | Applied to `POST /api/clients` |
+
+## 🚢 Deploying
+
+CI runs on every push (GitHub Actions); Render deploys `main` once CI passes. Setup and day-to-day
+steps: [`docs/DEPLOY.md`](docs/DEPLOY.md).
 
 ## 🚀 Getting Started
 
@@ -302,33 +330,21 @@ Feature access is enforced at **two layers**:
      docker compose ps
      ```
 
-   - Import the schema:
-     ```bash
-     docker cp backend/src/data/schema.sql tether_db:/tmp/schema.sql
-     docker exec -i tether_db psql -U david -d tether_db -f /tmp/schema.sql
-     ```
+   The schema is created by the migrations in step 5; there is nothing to import by hand.
 
 4. **Configure Environment Variables**
 
-   Create `.env` in the backend directory (not committed):
-   ```env
-   PORT=3000
-   PGHOST=localhost
-   PGPORT=5432
-   PGDATABASE=tether_db
-   PGUSER=postgres
-   PGPASSWORD=your_password_here
-   JWT_SECRET=your_jwt_secret_here
-   JWT_EXPIRES_IN=1h
-   SUPER_ADMIN_SECRET=your_super_admin_key_here
-   ADMIN_PASSWORD=your_admin_password_here
-   ```
+   Copy `backend/.env.example` to `backend/.env` (not committed) and fill it in. Required:
+   `PG*` (or `DATABASE_URL`), `JWT_SECRET`, `DATA_ENCRYPTION_KEY` and, for development, `ADMIN_PASSWORD`.
+   Stripe is optional.
 
 5. **Reset & Seed Database**
    ```bash
    cd backend
    npm run db:reset
    ```
+   This wipes the database, runs every migration in `backend/migrations/`, and adds test data.
+   Logins are in `SEED_USERS.txt` (Store ID `tether`, user `tetherAdmin`, password = `ADMIN_PASSWORD`).
 
 6. **Run the Application**
 
@@ -371,37 +387,107 @@ All data endpoints (except login and health) require a valid JWT token via `Auth
 - `GET /api/clients/:id` - Get client by ID
 - `GET /api/clients/:id/summary` - Get client lifetime value & summary
 - `POST /api/clients` - Create new client *(enforces client limit)*
-- `PUT /api/clients/:id` - Update client
+- `PUT /api/clients/:id` - Update client (admins; also takes `email_opt_in`, `sms_opt_in`)
+- `PATCH /api/clients/:id/consent` - Record reminder consent, any staff: `{ email_opt_in?, sms_opt_in?, email? }`
 - `DELETE /api/clients/:id` - Delete client
 
-### Products
-- `GET /api/products` - Get all products
-- `GET /api/products/:id` - Get product by ID
-- `POST /api/products` - Create new product *(enforces product limit)*
-- `PUT /api/products/:id` - Update product
-- `DELETE /api/products/:id` - Delete product
+### Products (inventory)
+Everyone can look things up; changes are admin-only. Products are counted (cases, parts) or tracked one by
+one by IMEI/serial (`track_imei`, phones).
+- `GET /api/products` - Products (`?q=` name/barcode, `?category=`, `?low_stock=true`, `?include_inactive=true`)
+- `GET /api/products/lookup?code=` - What a scanned code is: a phone in stock (`unit`), a sold or removed
+  phone (with a message), a phone model's box barcode (`product_units`), a product, or `not_found`
+- `GET /api/products/:id` - One product
+- `POST /api/products` - Add a product *(enforces product limit; barcode unique per store)*
+- `PUT /api/products/:id` - Edit (not stock)
+- `DELETE /api/products/:id` - Archive (hidden from lists and checkout; old sales keep it)
+- `POST /api/products/:id/barcode` - Make the store's own barcode for a product that has none *(admin)*.
+  Store codes are EAN-13 starting with `20` (the range GS1 keeps for in-store use), counted per store and
+  never repeated. `POST`/`PUT /api/products` also take `generate_barcode: true` to make one when no
+  barcode is typed.
+- `POST /api/products/:id/stock` - Counted products: `{ add }` a delivery or `{ set_quantity }` after a count
+- `GET /api/products/:id/units?status=in_stock|sold|removed` - The phones of an IMEI product
+- `POST /api/products/:id/units` - Receive phones: `{ imeis: [], condition, carrier_lock, color, storage, cost, price }`
+- `PUT /api/products/units/:unitId` - Edit a phone's details
+- `POST /api/products/units/:unitId/remove` - Take a phone out of stock `{ reason }`
 
 ### Repairs *(Pro+ only)*
-- `GET /api/repairs` - Get all repair tickets
-- `GET /api/repairs/:id` - Get repair by ID
-- `GET /api/repairs?client_id=` - Get repairs by client
-- `POST /api/repairs` - Create repair ticket
-- `PUT /api/repairs/:id` - Update repair ticket
+- `GET /api/repairs` - List tickets (`?status=`, `?active=true`, `?client_id=`, `?q=` search)
+- `GET /api/repairs/technicians` - Staff who can be assigned
+- `GET /api/repairs/:id` - Ticket with parts, payments and history
+- `POST /api/repairs` - Check in a repair (existing or new customer/device, optional deposit)
+- `PUT /api/repairs/:id` - Edit details, price, technician, ready-by date
+- `POST /api/repairs/:id/status` - Change status (pickup has its own endpoint)
+- `POST /api/repairs/:id/parts` / `DELETE /api/repairs/:id/parts/:partId` - Use or return a part (updates stock)
+- `POST /api/repairs/:id/payments` - Take a payment
+- `POST /api/repairs/:id/refunds` - Refund a payment (admins)
+- `POST /api/repairs/:id/pickup` - Final payment and mark picked up
 
-### Sales
-- `GET /api/sales` - Get all sales
-- `GET /api/sales/:id` - Get sale with items (receipt)
-- `POST /api/sales` - Create sale (transactional checkout)
+### Sales (checkout)
+- `POST /api/sales` - Checkout: `{ client_id?, payment_method, note?, items }` where each item is
+  `{ product_id, quantity, price? }`, `{ product_unit_id, price? }` (a phone by IMEI) or
+  `{ repair_ticket_id, amount }`. Tax is added per taxable line at the store's rate; all or nothing.
+  Only admins can send a `price` different from the listed one (403 otherwise).
+- `GET /api/sales` - Sales (`?from=&to=` days in the store's time zone, `?q=` receipt #, IMEI, customer,
+  phone or item, `?client_id=`)
+- `GET /api/sales/:id` - Receipt with lines (IMEIs) and its refunds
+- `POST /api/sales/:id/refund` - Refund lines (admins): `{ items: [{ sale_item_id, quantity }], payment_method, reason }`.
+  Puts phones and stock back and takes repair payments off the ticket.
+- `PUT /api/settings` also takes `tax_rate` (a fraction, e.g. `0.08`), admins only. New stores start at 0.
 
-### Subscriptions *(Pro+ only)*
-- `GET /api/subscriptions?client_id=` - Get client subscriptions
-- `POST /api/subscriptions` - Create subscription
-- `PUT /api/subscriptions/:id` - Update subscription
+### End of day
+- `GET /api/end-of-day?day=YYYY-MM-DD` - The day (default today, store's time zone): store money / carrier
+  money / commission / sales tax, money by payment method, sales and bill payment breakdowns, cash drawer
+  (expected), the close if there is one, the store's `preferences` and `can_close`. Commission and
+  per-employee totals are only returned to admins. With a blind count, staff get `blind: true` and only the
+  starting cash and their own count (no totals, expected cash or over/short).
+- `POST /api/end-of-day/close` - Close the day: `{ day?, counted_cash, opening_cash?, cash_out?, deposit?, note? }`
+  (a note is required with cash paid out; the deposit can't be more than the count). Staff can close once
+  (unless the store lets only admins close); admins can change a closed day.
+- `GET /api/end-of-day/history?from=&to=` - Closed days with over/short (admins, last 31 days by default)
+- `PUT /api/settings` (admins) takes `drawer_starting_cash` (the cash to start each day, or before the first
+  close when carrying over), `drawer_start_mode` (`fixed` | `carry_over`), `day_close_by` (`anyone` |
+  `admins`) and `blind_close` (true/false)
+- `PUT /api/settings` (admins) also takes `label_format` (`roll_2x1` | `roll_225x125` | `sheet_5160`) and
+  `label_show_price` (true/false) for product labels
 
-### Payment History
-- `GET /api/payment-histories` - Get all payment records
-- `GET /api/payment-histories/:id` - Get payment by ID
-- `POST /api/payment-histories` - Create payment record
+### Home dashboard
+- `GET /api/dashboard` - Today's store money and sales (with the same day last week), bill payments, repairs
+  ready for pickup and late, bills overdue and due soon, low stock, best sellers (30 days), and the last 14 days.
+  Commission this month for admins only. With `blind_close` on, staff get `null` for every money amount.
+- `PUT /api/settings` (admins) also takes `brand_primary`, `brand_accent`, `brand_alert` (`#RRGGBB`): the store's colors
+
+### Customer reminders (email)
+Bill due soon, bill overdue and repair ready, only to customers who agreed (`clients.email_opt_in`).
+The server checks every few minutes and sends inside each store's send hours; each reminder goes out once.
+- `GET /api/reminders?client_id=&repair_ticket_id=&subscription_id=&status=&kind=` - Sent and failed reminders (all staff)
+- `GET /api/reminders/outlook` - What's due today: going out, already sent, and customers who can't be reminded (admins)
+- `POST /api/reminders/run` - Send what's due now, even outside the send hours (admins)
+- `GET /api/reminders/templates` - Default wording and fill-ins; `POST /api/reminders/preview` `{ kind, subject?, body? }` (admins)
+- `POST /api/reminders/test` - `{ to, kind? }` send an example to an address (admins)
+- `GET|POST /api/public/unsubscribe?token=` - The customer's unsubscribe link (no login; GET only reads)
+- `PUT /api/settings` (admins) takes `reminders_enabled`, `reminder_bill_due`, `reminder_bill_due_days`,
+  `reminder_bill_overdue`, `reminder_bill_overdue_days`, `reminder_repair_ready`, `reminder_send_from`,
+  `reminder_send_until` (hours in the store's time zone), `reminder_reply_to` and `reminder_templates`
+  (`{ bill_due: { subject, body } }`, empty = default wording)
+
+### Carrier accounts (a customer's phone line, internet...)
+- `GET /api/subscriptions?client_id=&q=&status=overdue,due_soon` - Accounts with their bill status and next due date
+- `GET /api/subscriptions/:id` - One account
+- `GET /api/subscriptions/:id/pin` - The account PIN (stored encrypted, shown only on request)
+- `POST /api/subscriptions` - Add an account (`client_id`, `carrier_id`, number, PIN, usual amount, due day)
+- `PUT /api/subscriptions/:id` - Edit an account
+
+### Bill payments
+- `GET /api/bill-payments?from=&to=&q=&client_id=&missing_confirmation=true` - Payments (dates in the store's time zone)
+- `GET /api/bill-payments/:id` - One payment (receipt)
+- `POST /api/bill-payments` - Take a payment for a saved account (`subscription_id`) or a typed carrier + number
+- `PATCH /api/bill-payments/:id/confirmation` - Add the carrier's confirmation number (changing one is admin-only)
+- `POST /api/bill-payments/:id/void` - Void with a reason (admins)
+- `GET /api/bill-payments/due` - Accounts overdue or due soon
+- `GET /api/bill-payments/report?from=&to=` - Commission report by carrier and payment service (admins)
+- `GET|POST|PUT /api/bill-payments/carriers` - The store's carriers with commission and fee (changes: admins)
+- `GET|POST|PUT /api/bill-payments/services` - Where payments are sent (changes: admins)
 
 ### Health Check
 - `GET /api/health` - API health status
@@ -474,36 +560,35 @@ Payment History: id, tenant_id, subscription_id, amount_paid, status, created_at
 
 ## 🔒 Environment Variables
 
-| Variable | Description | Default |
+All backend variables, with explanations, are in [`backend/.env.example`](backend/.env.example).
+
+| Variable | Description | Required |
 |----------|-------------|---------|
-| `PORT` | Backend server port | `3000` |
-| `PGHOST` | PostgreSQL host | `localhost` |
-| `PGPORT` | PostgreSQL port | `5432` |
-| `PGDATABASE` | Database name | — |
-| `PGUSER` | Database user | — |
-| `PGPASSWORD` | Database password | — |
-| `JWT_SECRET` | Secret key for JWT signing | — |
-| `JWT_EXPIRES_IN` | JWT token expiration | `1h` |
-| `SUPER_ADMIN_SECRET` | Secret key for superadmin endpoints | — |
-| `ADMIN_PASSWORD` | Default admin password for DB seeding | — |
-| `STRIPE_SECRET_KEY` | Stripe secret API key | — |
-| `STRIPE_WEBHOOK_SECRET` | Stripe webhook signing secret | — |
-| `FRONTEND_URL` | Frontend URL for Stripe redirects | `http://localhost:4200` |
-| `STRIPE_PRICE_STARTER_MONTHLY` | Stripe Price ID for Starter monthly | — |
-| `STRIPE_PRICE_STARTER_YEARLY` | Stripe Price ID for Starter yearly | — |
-| `STRIPE_PRICE_PRO_MONTHLY` | Stripe Price ID for Pro monthly | — |
-| `STRIPE_PRICE_PRO_YEARLY` | Stripe Price ID for Pro yearly | — |
-| `STRIPE_PRICE_ENTERPRISE_MONTHLY` | Stripe Price ID for Enterprise monthly | — |
-| `STRIPE_PRICE_ENTERPRISE_YEARLY` | Stripe Price ID for Enterprise yearly | — |
+| `DATABASE_URL` or `PG*` | Database connection (`PGSSL=true` for hosted databases) | ✅ |
+| `JWT_SECRET` | Secret key for JWT signing | ✅ |
+| `JWT_EXPIRES_IN` | How long a login lasts (default `12h`) | |
+| `DATA_ENCRYPTION_KEY` | 32-byte base64 key that encrypts device passcodes. **Back it up** | ✅ |
+| `SUPER_ADMIN_SECRET` | Secret for `/api/tenants`. Unset = those routes are closed | |
+| `CORS_ORIGINS` | Allowed browser origins in development (default `http://localhost:4200`) | |
+| `FRONTEND_DIST` | Built Angular app to serve (default `../frontend/dist/frontend/browser`) | |
+| `ADMIN_PASSWORD` | Password for seeded users (`db:reset`, development only) | |
+| `STRIPE_*`, `FRONTEND_URL` | Online signup and billing. Unset = those routes answer 503 | |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` | Sending customer reminders (any SMTP email service). Unset = printed to the log in development, not sent in production | |
+| `APP_URL` | Public address for links in emails (unsubscribe). Defaults to `FRONTEND_URL` | |
+| `REMINDERS_SCHEDULER`, `REMINDER_INTERVAL_MINUTES` | `off` to run `npm run reminders:run` from cron instead; check interval (default 5) | |
 
 ## 📝 Development Scripts
 
 ### Backend
 ```bash
-npm run dev      # Start development server with auto-reload
-npm run build    # Compile TypeScript to JavaScript
-npm run db:reset # Reset and seed the database
-npm start        # Run production server
+npm run dev           # Start development server with auto-reload
+npm test              # Run backend tests
+npm run build         # Compile TypeScript to dist/
+npm start             # Run the compiled server (dist/index.js)
+npm run db:migrate    # Apply new migrations (safe on production, never drops data)
+npm run db:reset      # DEVELOPMENT ONLY: wipe, migrate and seed the database
+npm run store:create  # Create a store and its admin without Stripe (see below)
+npm run reminders:run # Send any reminders due now, for every store, and exit (for cron)
 ```
 
 ### Frontend
@@ -514,20 +599,33 @@ npm run watch    # Build with watch mode
 npm test         # Run tests
 ```
 
-## 📦 Build for Production
+## 🗃️ Database Changes (Migrations)
 
-### Backend
+The schema lives only in `backend/migrations/` as numbered `.sql` files. To change it, add a new file
+(e.g. `004_bill_payments.sql`) and run `npm run db:migrate`. Never edit a migration that has already run
+on a real database: once a store has live data, the database can't be wiped and rebuilt.
+
+## 🏪 Creating a Store Without Stripe
+
+Pilot or comped stores are created from the command line. `--exempt` means the store is never billed:
+it always has access, and Stripe webhooks never change it.
+
 ```bash
 cd backend
-npm run build
-npm start
+npm run store:create -- --name "Main Street Wireless" --store-id mainstreet --admin-username owner --admin-email owner@example.com --exempt
 ```
 
-### Frontend
+The admin password is asked for in the terminal. `--tier` defaults to `enterprise` (all features).
+
+## 📦 Build for Production
+
+In production the backend also serves the built frontend, so the whole app is one service on one domain.
+
 ```bash
-cd frontend
-npm run build
-# Outputs to frontend/dist
+cd frontend && npm ci && npm run build
+cd ../backend && npm ci && npm run build
+npm run db:migrate:prod   # apply migrations with the compiled code
+npm start
 ```
 
 ## 📄 License

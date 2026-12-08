@@ -1,5 +1,6 @@
-import { Component } from '@angular/core';
-import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
+import { Component, inject, signal } from '@angular/core';
+import { StoreMark } from '../../../../shared/components/store-mark/store-mark';
+import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 
 // Services
@@ -8,32 +9,45 @@ import { AuthService } from '../../../../core/services/auth';
 @Component({
   standalone: true,
   selector: 'app-login-page',
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [ReactiveFormsModule, RouterLink, StoreMark],
   templateUrl: './login-page.html',
   styleUrls: ['./login-page.css'],
 })
 export class LoginPage {
-  constructor(private authService: AuthService) {}
-    loginForm = new FormGroup({
-      username: new FormControl(''),
-      password: new FormControl('')
-    }
-  );
+  private authService = inject(AuthService);
+
+  errorMessage = signal<string | null>(null);
+  submitting = signal(false);
+
+  loginForm = new FormGroup({
+    // Pre-filled with the Store ID last used on this device
+    storeId: new FormControl(this.authService.getSavedStoreId(), { nonNullable: true, validators: [Validators.required] }),
+    username: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
+    password: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
+  });
 
   onSubmit() {
-    if (this.loginForm.valid) {
-      const { username, password } = this.loginForm.value;
-      this.authService.login({ username: username!, password: password! }).subscribe({
-        next: () => {
-          // Login successful, navigation is handled by the AuthService
-        },
-        error: (err) => {
-          console.error('Login failed:', err);
-          alert('Login failed. Please check your credentials and try again.');
-        }
-      });
-    } else {
-      alert('Please fill in both fields.');
+    if (this.loginForm.invalid) {
+      this.errorMessage.set('Please fill in your Store ID, username and password.');
+      return;
     }
+
+    this.errorMessage.set(null);
+    this.submitting.set(true);
+
+    this.authService.login(this.loginForm.getRawValue()).subscribe({
+      next: () => {
+        // Login successful, navigation is handled by the AuthService
+        this.submitting.set(false);
+      },
+      error: (err) => {
+        this.submitting.set(false);
+        if (err?.status === 429) {
+          this.errorMessage.set(err.error?.error ?? 'Too many attempts. Please wait and try again.');
+        } else {
+          this.errorMessage.set('Login failed. Check your Store ID, username and password.');
+        }
+      },
+    });
   }
 }

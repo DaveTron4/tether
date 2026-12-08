@@ -8,6 +8,8 @@ export interface SubscriptionStatusResponse {
   subscription_status: string;
   subscription_tier: string;
   features: PlanFeatures;
+  /** Stores that are never billed (pilot / comped): hide billing screens */
+  billing_exempt: boolean;
 }
 
 @Injectable({
