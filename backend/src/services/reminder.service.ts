@@ -1,3 +1,4 @@
+import { logError } from '../config/errorReporting.js';
 import type { PoolClient } from 'pg';
 import { pool } from '../config/database.js';
 import { emailMode, sendEmail } from '../config/email.js';
@@ -307,7 +308,7 @@ export const runAll = async (now: Date = new Date()) => {
             totals.sent += r.sent;
             totals.failed += r.failed;
         } catch (err) {
-            console.error(`Reminders failed for store ${tenant_id}:`, err);
+            logError(`Reminders failed for store ${tenant_id}:`, err, { source: 'scheduler', tenantId: tenant_id });
         }
     }
     return totals;

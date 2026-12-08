@@ -1,3 +1,4 @@
+import { logError } from '../config/errorReporting.js';
 import { pool } from '../config/database.js';
 import { runAll } from './reminder.service.js';
 
@@ -27,7 +28,7 @@ export const runRemindersOnce = async () => {
             await db.query('SELECT pg_advisory_unlock($1)', [LOCK_ID]);
         }
     } catch (err) {
-        console.error('Reminder run failed:', err);
+        logError('Reminder run failed:', err, { source: 'scheduler' });
         return null;
     } finally {
         db.release();

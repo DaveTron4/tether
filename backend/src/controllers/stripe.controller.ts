@@ -1,3 +1,4 @@
+import { logError } from '../config/errorReporting.js';
 import type { Request, Response } from 'express';
 import type { AuthRequest } from '../models/authRequest.interface.js';
 import { getStripe } from '../config/stripe.js';
@@ -68,7 +69,7 @@ const createCheckoutSession = async (req: Request, res: Response) => {
 
         return res.json({ checkout_url: session.url });
     } catch (err) {
-        console.error('Error creating checkout session:', err);
+        logError('Error creating checkout session:', err);
         return res.status(500).json({ error: 'Internal Server Error' });
     }
 };
@@ -81,7 +82,7 @@ const handleWebhook = async (req: Request, res: Response) => {
     const WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET;
 
     if (!WEBHOOK_SECRET) {
-        console.error('STRIPE_WEBHOOK_SECRET not configured');
+        logError('STRIPE_WEBHOOK_SECRET not configured');
         return res.status(500).json({ error: 'Webhook secret not configured' });
     }
 
@@ -90,7 +91,7 @@ const handleWebhook = async (req: Request, res: Response) => {
     try {
         event = getStripe().webhooks.constructEvent(req.body, sig, WEBHOOK_SECRET);
     } catch (err: any) {
-        console.error('Webhook signature verification failed:', err.message);
+        logError('Webhook signature verification failed:', err.message);
         return res.status(400).json({ error: 'Webhook signature verification failed' });
     }
 
@@ -123,7 +124,7 @@ const handleWebhook = async (req: Request, res: Response) => {
 
         return res.json({ received: true });
     } catch (err) {
-        console.error('Error processing webhook event:', err);
+        logError('Error processing webhook event:', err);
         return res.status(500).json({ error: 'Webhook processing failed' });
     }
 };
@@ -143,7 +144,7 @@ const confirmCheckoutProvisioning = async (req: Request, res: Response) => {
             await provisionTenantFromCheckoutSession(session);
             return res.json({ ok: true });
     } catch (err) {
-            console.error('Error confirming checkout provisioning:', err);
+            logError('Error confirming checkout provisioning:', err);
             return res.status(500).json({ error: 'Provisioning confirmation failed' });
     }
 };
@@ -197,7 +198,7 @@ const createBillingPortalSession = async (req: AuthRequest, res: Response) => {
 
             return res.json({ portal_url: portalSession.url });
         } catch (err) {
-            console.error('Error creating billing portal session:', err);
+            logError('Error creating billing portal session:', err);
             return res.status(500).json({ error: 'Internal Server Error' });
         }
 };
@@ -225,7 +226,7 @@ const getSubscriptionStatus = async (req: AuthRequest, res: Response) => {
         // billing_exempt stores (e.g. pilot stores) have no billing to manage, so the UI hides it
         return res.json({ subscription_status, subscription_tier: tier, features, billing_exempt });
     } catch (err) {
-        console.error('Error fetching subscription status:', err);
+        logError('Error fetching subscription status:', err);
         return res.status(500).json({ error: 'Internal Server Error' });
     }
 };

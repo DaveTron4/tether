@@ -1,4 +1,5 @@
 // src/middleware/auth.middleware.ts
+import { logError } from '../config/errorReporting.js';
 import type { Request, Response, NextFunction } from 'express';
 import type { AuthRequest } from '../models/authRequest.interface.js';
 import jwt from 'jsonwebtoken';
@@ -44,7 +45,7 @@ export const verifyToken = async (req: AuthRequest, res: Response, next: NextFun
       return res.status(401).json({ error: 'Your password was changed. Please log in again.' });
     }
   } catch (err) {
-    console.error('Login check failed:', err);
+    logError('Login check failed:', err);
     return res.status(500).json({ error: 'Internal Server Error' });
   }
 

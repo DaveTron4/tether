@@ -1,3 +1,4 @@
+import { logError } from '../config/errorReporting.js';
 import type { Response } from 'express';
 import type { AuthRequest } from '../models/authRequest.interface.js';
 import { pool } from '../config/database.js';
@@ -11,7 +12,7 @@ const getAllClients = async (req: AuthRequest, res: Response) => {
     const result = await pool.query('SELECT * FROM clients WHERE tenant_id = $1 ORDER BY id ASC', [req.user.tenant_id]);
     res.status(200).json(result.rows);
   } catch (err) {
-    console.error('Error fetching clients:', err);
+    logError('Error fetching clients:', err);
     res.status(500).json({ error: 'Internal Server Error' });
   }
 };
@@ -29,7 +30,7 @@ const getClientById = async (req: AuthRequest, res: Response) => {
     
     res.status(200).json(result.rows[0]);
   } catch (err) {
-    console.error('Error fetching client:', err);
+    logError('Error fetching client:', err);
     res.status(500).json({ error: 'Internal Server Error' });
   }
 };
@@ -59,7 +60,7 @@ const createClient = async (req: AuthRequest, res: Response) => {
     
     res.status(201).json(result.rows[0]);
   } catch (err) {
-    console.error('Error creating client:', err);
+    logError('Error creating client:', err);
     res.status(500).json({ error: 'Internal Server Error' });
   }
 };
@@ -96,7 +97,7 @@ const updateClient = async (req: AuthRequest, res: Response) => {
     
     res.status(200).json(result.rows[0]);
   } catch (err) {
-    console.error('Error updating client:', err);
+    logError('Error updating client:', err);
     res.status(500).json({ error: 'Internal Server Error' });
   }
 };
@@ -136,7 +137,7 @@ const updateConsent = async (req: AuthRequest, res: Response) => {
     }
     res.status(200).json(client);
   } catch (err) {
-    console.error('Error updating consent:', err);
+    logError('Error updating consent:', err);
     res.status(500).json({ error: 'Internal Server Error' });
   }
 };
@@ -154,7 +155,7 @@ const deleteClient = async (req: AuthRequest, res: Response) => {
     
     res.status(200).json({ message: 'Client deleted successfully' });
   } catch (err) {
-    console.error('Error deleting client:', err);
+    logError('Error deleting client:', err);
     res.status(500).json({ error: 'Internal Server Error' });
   }
 };
@@ -196,7 +197,7 @@ const getClientSummary = async (req: AuthRequest, res: Response) => {
       totalRepairs: parseInt(row.total_repairs, 10),
     });
   } catch (err) {
-    console.error('Error fetching client summary:', err);
+    logError('Error fetching client summary:', err);
     res.status(500).json({ error: 'Internal Server Error' });
   }
 };

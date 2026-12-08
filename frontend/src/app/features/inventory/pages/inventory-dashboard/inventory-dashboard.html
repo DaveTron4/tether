@@ -9,7 +9,10 @@
       </p>
     </div>
     @if (isAdmin()) {
-      <button type="button" class="btn-primary-action" (click)="editing.set('new')">+ Add product</button>
+      <div class="flex flex-wrap gap-2">
+        <a routerLink="/import" class="btn-outline">Import from spreadsheet</a>
+        <button type="button" class="btn-primary-action" (click)="editing.set('new')">+ Add product</button>
+      </div>
     }
   </div>
 

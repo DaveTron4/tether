@@ -9,6 +9,17 @@ import { handleWebhook } from './controllers/stripe.controller.js';
 import { requireStripe } from './config/stripe.js';
 import { assertEncryptionConfigured } from './utils/crypto.js';
 import { startReminderScheduler } from './services/reminderScheduler.js';
+import { flushErrors, initErrorReporting, logError, reportError } from './config/errorReporting.js';
+import clientErrorRoutes from './routes/clientError.route.js';
+
+// Error alerts first, so a failure while starting up is reported too
+initErrorReporting();
+process.on('unhandledRejection', (reason) => logError('Unhandled promise rejection:', reason));
+process.on('uncaughtException', async (err) => {
+  logError('Uncaught exception, stopping:', err);
+  await flushErrors();
+  process.exit(1);
+});
 
 // Fail at startup, not on the first save, if required secrets are missing
 for (const name of ['JWT_SECRET', 'DATA_ENCRYPTION_KEY']) {
@@ -39,6 +50,11 @@ const allowedOrigins = (process.env.CORS_ORIGINS || 'http://localhost:4200')
   .filter(Boolean);
 app.use(cors({ origin: allowedOrigins }));
 
+// Errors from staff's browsers (small, public, rate-limited)
+app.use('/api/client-errors', express.json({ limit: '32kb' }), clientErrorRoutes);
+
+// Spreadsheet imports send up to 5,000 rows; everything else is small
+app.use('/api/import', express.json({ limit: '10mb' }));
 app.use(express.json({ limit: '1mb' }));
 
 // API Routes
@@ -74,8 +90,10 @@ app.use((req, res) => {
 
 // centralized error handler
 app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
-  console.error(err); // keep server-side logs, avoid leaking stack to clients in production
   const status = err.status || 500;
+  // Bad JSON and too-large bodies are the client's fault; anything else is ours
+  if (status >= 500) logError(`Request failed (${req.method} ${req.path}):`, err, { route: `${req.method} ${req.path}` });
+  else console.error(err?.message ?? err);
   const message = process.env.NODE_ENV === 'production' ? 'Internal Server Error' : (err.message || 'Internal Server Error');
   res.status(status).json({ error: message });
 });

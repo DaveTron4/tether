@@ -1,3 +1,4 @@
+import { logError } from '../config/errorReporting.js';
 import type { Response } from 'express';
 import type { AuthRequest } from '../models/authRequest.interface.js';
 import { pool } from '../config/database.js';
@@ -20,7 +21,7 @@ const getAllDevices = async (req: AuthRequest, res: Response) => {
         
         res.status(200).json(result.rows.map(toDeviceResponse));
     } catch (err) {
-        console.error('Error fetching all devices:', err);
+        logError('Error fetching all devices:', err);
         res.status(500).json({ error: 'Internal Server Error' });
     }
 };
@@ -42,7 +43,7 @@ const getDeviceById = async (req: AuthRequest, res: Response) => {
 
         res.status(200).json(toDeviceResponse(result.rows[0]));
     } catch (err) {
-        console.error('Error fetching device:', err);
+        logError('Error fetching device:', err);
         res.status(500).json({ error: 'Internal Server Error' });
     }
 };
@@ -64,7 +65,7 @@ const getDevicesByClientId = async (req: AuthRequest, res: Response) => {
 
         res.status(200).json(result.rows.map(toDeviceResponse));
     } catch (err) {
-        console.error('Error fetching devices for client:', err);
+        logError('Error fetching devices for client:', err);
         res.status(500).json({ error: 'Internal Server Error' });
     }
 };
@@ -96,7 +97,7 @@ const createDevice = async (req: AuthRequest, res: Response) => {
 
         res.status(201).json(toDeviceResponse(result.rows[0]));
     } catch (err) {
-        console.error('Error creating device:', err);
+        logError('Error creating device:', err);
         res.status(500).json({ error: 'Internal Server Error' });
     }
 };
@@ -127,7 +128,7 @@ const updateDevice = async (req: AuthRequest, res: Response) => {
 
         res.status(200).json(toDeviceResponse(result.rows[0]));
     } catch (err) {
-        console.error('Error updating device:', err);
+        logError('Error updating device:', err);
         res.status(500).json({ error: 'Internal Server Error' });
     }
 };
@@ -149,7 +150,7 @@ const deleteDevice = async (req: AuthRequest, res: Response) => {
         
         res.status(200).json({ message: 'Device deleted successfully' });
     } catch (err) {
-        console.error('Error deleting device:', err);
+        logError('Error deleting device:', err);
         res.status(500).json({ error: 'Internal Server Error' });
     }
 };

@@ -1,3 +1,4 @@
+import { logError } from '../config/errorReporting.js';
 import type { Response, NextFunction } from 'express';
 import type { AuthRequest } from '../models/authRequest.interface.js';
 import { pool } from '../config/database.js';
@@ -36,7 +37,7 @@ export const requireFeature = (feature: string) => {
 
       return next();
     } catch (err) {
-      console.error('Error checking feature access:', err);
+      logError('Error checking feature access:', err);
       return res.status(500).json({ error: 'Internal Server Error' });
     }
   };
@@ -95,7 +96,7 @@ export const requireLimit = (limitKey: LimitKey) => {
       if (limitError) return res.status(403).json(limitError);
       return next();
     } catch (err) {
-      console.error('Error checking limit:', err);
+      logError('Error checking limit:', err);
       return res.status(500).json({ error: 'Internal Server Error' });
     }
   };

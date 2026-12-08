@@ -20,6 +20,7 @@ import settingsRoutes from './settings.route.js';
 import endOfDayRoutes from './endOfDay.route.js';
 import reminderRoutes from './reminder.route.js';
 import publicRoutes from './public.route.js';
+import importRoutes from './import.route.js';
 import dashboardController from '../controllers/dashboard.controller.js';
 
 const router = Router();
@@ -68,6 +69,9 @@ router.use('/public', publicRoutes);
 
 // User routes
 router.use('/users', verifyToken as any, requireActiveSubscription as any, userRoutes);
+
+// Spreadsheet import (admins)
+router.use('/import', verifyToken as any, requireActiveSubscription as any, importRoutes);
 
 // Store settings routes
 router.use('/settings', verifyToken as any, requireActiveSubscription as any, settingsRoutes);

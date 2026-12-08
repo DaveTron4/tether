@@ -65,7 +65,7 @@ const shared = [
 ];
 
 try {
-  await run('tetherAdmin', desktop, [...shared, ['/settings', 'Settings'], ['/employees', 'Employees']]);
+  await run('tetherAdmin', desktop, [...shared, ['/settings', 'Settings'], ['/employees', 'Employees'], ['/import', 'Import from a spreadsheet']]);
   await run('tetherEmployee', phone, shared);
 
   // Logged out: the forgot-password page opens from the login page

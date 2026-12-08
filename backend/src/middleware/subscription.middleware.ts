@@ -1,3 +1,4 @@
+import { logError } from '../config/errorReporting.js';
 import type { Response, NextFunction } from 'express';
 import type { AuthRequest } from '../models/authRequest.interface.js';
 import { pool } from '../config/database.js';
@@ -38,7 +39,7 @@ export const requireActiveSubscription = async (req: AuthRequest, res: Response,
       redirect: '/billing',
     });
   } catch (err) {
-    console.error('Error checking subscription status:', err);
+    logError('Error checking subscription status:', err);
     return res.status(500).json({ error: 'Internal Server Error' });
   }
 };

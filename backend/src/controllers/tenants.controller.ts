@@ -1,3 +1,4 @@
+import { logError } from '../config/errorReporting.js';
 import type { Response } from 'express';
 import type { AuthRequest } from '../models/authRequest.interface.js';
 import { pool } from '../config/database.js';

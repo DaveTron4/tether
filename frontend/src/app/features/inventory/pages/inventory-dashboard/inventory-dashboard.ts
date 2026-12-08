@@ -1,7 +1,7 @@
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subject, debounceTime } from 'rxjs';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../../../../core/services/auth';
 import { ProductService } from '../../../../core/services/product';
 import { PRODUCT_CATEGORIES, Product } from '../../../../shared/models/product.interface';
@@ -13,7 +13,7 @@ import { PrintLabelsModal } from '../../components/print-labels-modal/print-labe
 // Inventory: what's on the shelf. Everyone can look; admins add products, receive stock and phones.
 @Component({
   selector: 'app-inventory-dashboard',
-  imports: [ProductFormModal, ProductUnitsModal, PrintLabelsModal],
+  imports: [RouterLink, ProductFormModal, ProductUnitsModal, PrintLabelsModal],
   templateUrl: './inventory-dashboard.html',
 })
 export class InventoryDashboard {

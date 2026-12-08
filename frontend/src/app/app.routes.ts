@@ -138,6 +138,11 @@ export const routes: Routes = [
             // Admin routes (only visible to admins in the UI, but also protected by adminGuard)
             // ====================
             { path: 'employees', component: EmployeeList, canActivate: [adminGuard] },
+            {
+                path: 'import',
+                loadComponent: () => import('./features/import/pages/import/import').then((m) => m.ImportPage),
+                canActivate: [adminGuard],
+            },
             { path: 'account', loadComponent: () => import('./features/account/pages/account/account').then((m) => m.Account) },
         
             // =====================
