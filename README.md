@@ -44,6 +44,9 @@ Tether is a multi-tenant B2B SaaS application built for independent cell phone r
 - [x] **Frontend** — Angular SPA with auth guards, feature guards, interceptors, responsive layouts, and Tailwind CSS v4
 - [x] **Passwords** — "Forgot your password?" by email, My account (change password and email), admins set
   passwords and turn logins off, every change logs out other devices
+- [x] **Spreadsheet import** — Products, and customers with their bill-pay accounts, from a CSV or cells pasted
+  from Excel: columns matched automatically, a row-by-row preview, nothing duplicated
+- [x] **Error alerts** — Server and browser errors go to Sentry when `SENTRY_DSN` is set (no personal data)
 - [x] **Redesign** — Light and dark mode, each store's own colors, labeled menu, home dashboard with today's numbers and a 14-day chart, product grid at checkout. See [`docs/DESIGN.md`](docs/DESIGN.md)
 
 ### 🔲 Upcoming
@@ -511,8 +514,20 @@ The server checks every few minutes and sends inside each store's send hours; ea
 - `GET|POST|PUT /api/bill-payments/carriers` - The store's carriers with commission and fee (changes: admins)
 - `GET|POST|PUT /api/bill-payments/services` - Where payments are sent (changes: admins)
 
+### Import (admins)
+- `POST /api/import/products` - `{ rows: [{ name, price, barcode, category, cost, stock_quantity, min_stock_level,
+  is_taxable, track_imei }], update_existing, make_barcodes, dry_run }`
+- `POST /api/import/customers` - `{ rows: [{ full_name | first_name + last_name, phone_number, email, zip_code, notes,
+  email_opt_in, carrier, account_number, account_name, account_pin, plan_amount, payment_due_day }], dry_run }`
+- Values are spreadsheet text (`$1,299.00`, `yes`, `15th`). `dry_run` defaults to true: the same work, rolled back, so
+  the preview matches the import. Returns `{ counts: { new, updated, skipped, error }, rows: [{ row, status, message }],
+  unknown_carriers }`. At most 5000 rows.
+
+### Error reports
+- `POST /api/client-errors` - An error in the browser (`{ message, stack, page }`), sent on to Sentry. Public, rate-limited.
+
 ### Health Check
-- `GET /api/health` - API health status
+- `GET /api/health` - API health status (and the database)
 
 ## 🗄️ Database Schema
 

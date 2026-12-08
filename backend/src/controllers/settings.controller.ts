@@ -1,3 +1,4 @@
+import { logError } from '../config/errorReporting.js';
 import type { Response } from 'express';
 import type { AuthRequest } from '../models/authRequest.interface.js';
 import { pool } from '../config/database.js';
@@ -75,7 +76,7 @@ const getSettings = async (req: AuthRequest, res: Response) => {
 
         res.json({ ...result.rows[0], store: await getStoreProfile(req.user.tenant_id) });
     } catch (err) {
-        console.error('Error fetching store settings:', err);
+        logError('Error fetching store settings:', err);
         res.status(500).json({ error: 'Internal Server Error' });
     }
 };
@@ -249,7 +250,7 @@ const updateSettings = async (req: AuthRequest, res: Response) => {
         res.json({ ...row, store: await getStoreProfile(req.user.tenant_id) });
     } catch (err) {
         await db.query('ROLLBACK');
-        console.error('Error updating store settings:', err);
+        logError('Error updating store settings:', err);
         res.status(500).json({ error: 'Internal Server Error' });
     } finally {
         db.release();

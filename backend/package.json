@@ -17,13 +17,14 @@
     "user:reset-password:prod": "node ./dist/scripts/resetPassword.js",
     "reminders:run": "tsx ./src/scripts/runReminders.ts",
     "reminders:run:prod": "node ./dist/scripts/runReminders.js",
-    "test:api": "node test/api/repairs.api.mjs && node test/api/billPayments.api.mjs && node test/api/checkout.api.mjs && node test/api/endOfDay.api.mjs && node test/api/reminders.api.mjs && node test/api/dashboard.api.mjs && node test/api/barcodes.api.mjs && node test/api/passwords.api.mjs"
+    "test:api": "node test/api/repairs.api.mjs && node test/api/billPayments.api.mjs && node test/api/checkout.api.mjs && node test/api/endOfDay.api.mjs && node test/api/reminders.api.mjs && node test/api/dashboard.api.mjs && node test/api/barcodes.api.mjs && node test/api/passwords.api.mjs && node test/api/import.api.mjs"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "module",
   "dependencies": {
+    "@sentry/node": "11.15.0",
     "bcrypt": "^6.0.0",
     "cors": "^2.8.5",
     "dotenv": "^17.2.3",

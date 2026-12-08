@@ -1,3 +1,4 @@
+import { logError } from '../config/errorReporting.js';
 import type { Request, Response } from 'express';
 import type { AuthRequest } from '../models/authRequest.interface.js';
 import { pool } from '../config/database.js';
@@ -15,7 +16,7 @@ const handle = (fn: (req: AuthRequest) => Promise<unknown>) => async (req: AuthR
         res.json(await fn(req));
     } catch (err) {
         if (err instanceof HttpError) return res.status(err.status).json({ error: err.message });
-        console.error(`Request failed (${req.method} ${req.originalUrl}):`, err);
+        logError(`Request failed (${req.method} ${req.originalUrl}):`, err);
         res.status(500).json({ error: 'Internal Server Error' });
     }
 };

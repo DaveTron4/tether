@@ -92,6 +92,24 @@ Reminders stay off until this is done. Everything else works without it.
 Render → `tether` → **Settings → Custom Domains** → add e.g. `app.yourstore.com` and create the DNS
 record it shows. Render adds the HTTPS certificate. Then update `APP_URL`.
 
+### 6. Error alerts (Sentry)
+
+So a crash at the counter sends you an email, instead of someone having to remember to tell you.
+
+1. Create a free account at sentry.io. Create a project: platform **Node.js** (one project covers the server
+   and the staff's browsers; browser errors are sent through the server).
+2. Sentry → the project → **Settings → Client Keys (DSN)** → copy the DSN.
+3. Render → `tether` → **Environment**, add `SENTRY_DSN` = the DSN. Saving restarts the app; the log then
+   shows "Error alerts on (Sentry)".
+4. Sentry → **Alerts**: the default rule emails you on each new kind of problem. That's enough to start.
+
+What's sent: the error, its stack trace, the page or API route, the store's id and the login's id (look them up
+in Tether), and the browser's name. Not sent: names, emails, phone numbers, PINs, request bodies, headers,
+cookies or query strings. Each error is tagged `source` = `server`, `browser` or `scheduler`.
+
+Optional: an uptime monitor (Sentry → Uptime, or UptimeRobot) on `https://<your address>/api/health`, which
+also checks the database, emails you if the app goes down.
+
 ## Day to day
 
 - **Someone forgot their password:**
@@ -107,7 +125,10 @@ record it shows. Render adds the HTTPS certificate. Then update `APP_URL`.
   sales stay in the history.
 
 - **Ship a change:** pull request → CI green → merge. Render deploys a few minutes later.
-- **See what happened:** Render → `tether` → **Events** (deploys) and **Logs** (server errors).
+- **See what happened:** Sentry (errors, with the store and login ids), Render → `tether` → **Events**
+  (deploys) and **Logs**.
+- **Bring in the store's existing products or customers:** Inventory (or Customers) → **Import from
+  spreadsheet**. It shows what will happen to each row before saving; importing the same file twice adds nothing.
 - **Undo a bad deploy:** Render → `tether` → **Events** → an earlier deploy → **Rollback**. A rollback
   doesn't undo database migrations, so migrations must keep working with the previous version
   (add columns and tables; don't rename or drop them in the same release that stops using them).
@@ -141,4 +162,3 @@ npm run test:smoke
 
 - **A staging copy** for trying changes before they reach the store. It would be a second service and
   database in `render.yaml` that deploys from a `staging` branch (about another $13/month).
-- **Error alerts** (for example Sentry's free plan), so a crash at the counter sends us an email.

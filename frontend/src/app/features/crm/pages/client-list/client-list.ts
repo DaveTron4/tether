@@ -1,5 +1,7 @@
 import { Component, inject, signal, computed, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { RouterLink } from '@angular/router';
+import { AuthService } from '../../../../core/services/auth';
 import { LucideAngularModule, MoreHorizontal,Plus, Search, Edit, Trash2, LUCIDE_ICONS, LucideIconProvider } from 'lucide-angular';
 
 // Components
@@ -14,7 +16,7 @@ import { ClientService } from '../../../../core/services/client';
 
 @Component({
   selector: 'app-client-list',
-  imports: [CommonModule, LucideAngularModule, ClientTable, ClientFormModal],
+  imports: [CommonModule, RouterLink, LucideAngularModule, ClientTable, ClientFormModal],
   templateUrl: './client-list.html',
   styleUrl: './client-list.css',
   providers: [
@@ -28,6 +30,8 @@ import { ClientService } from '../../../../core/services/client';
 export class ClientList implements OnInit{
 
   private clientService = inject(ClientService);
+  private auth = inject(AuthService);
+  protected isAdmin = computed(() => ['admin', 'superadmin'].includes(this.auth.currentUser()?.role ?? ''));
 
   private rawClients = signal<Client[]>([]); 
 

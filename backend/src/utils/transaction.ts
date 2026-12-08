@@ -3,6 +3,7 @@ import type { PoolClient } from 'pg';
 import type { AuthRequest } from '../models/authRequest.interface.js';
 import { pool } from '../config/database.js';
 import { HttpError } from './httpError.js';
+import { logError } from '../config/errorReporting.js';
 
 export type RequestActor = { tenantId: string; userId: number; role: string };
 
@@ -24,7 +25,11 @@ export const inTransaction = (handler: TransactionHandler, successStatus = 200) 
         } catch (err) {
             await db.query('ROLLBACK');
             if (err instanceof HttpError) return res.status(err.status).json({ error: err.message });
-            console.error(`Request failed (${req.method} ${req.originalUrl}):`, err);
+            logError(`Request failed (${req.method} ${req.baseUrl}${req.route?.path ?? ''}):`, err, {
+                route: `${req.method} ${req.baseUrl}${req.route?.path ?? ''}`,
+                tenantId: req.user?.tenant_id,
+                userId: req.user?.id,
+            });
             return res.status(500).json({ error: 'Internal Server Error' });
         } finally {
             db.release();
@@ -43,7 +48,11 @@ export const inPublicTransaction = (handler: (db: PoolClient, req: AuthRequest) 
         } catch (err) {
             await db.query('ROLLBACK');
             if (err instanceof HttpError) return res.status(err.status).json({ error: err.message });
-            console.error(`Request failed (${req.method} ${req.originalUrl}):`, err);
+            logError(`Request failed (${req.method} ${req.baseUrl}${req.route?.path ?? ''}):`, err, {
+                route: `${req.method} ${req.baseUrl}${req.route?.path ?? ''}`,
+                tenantId: req.user?.tenant_id,
+                userId: req.user?.id,
+            });
             return res.status(500).json({ error: 'Internal Server Error' });
         } finally {
             db.release();

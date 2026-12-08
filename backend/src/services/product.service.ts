@@ -63,7 +63,7 @@ export const getProduct = async (db: PoolClient, tenantId: string, id: number) =
     return res.rows[0];
 };
 
-const productFields = (body: any, partial: boolean) => {
+export const productFields = (body: any, partial: boolean) => {
     const f: Record<string, unknown> = {};
     const has = (key: string) => !partial || body[key] !== undefined;
 

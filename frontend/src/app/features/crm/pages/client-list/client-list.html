@@ -4,9 +4,14 @@
       <h1 class="page-title">Customers</h1>
       <p class="page-subtitle">Find a customer to see their repairs, bills and purchases.</p>
     </div>
-    <button type="button" class="btn-primary-action" (click)="openCreateModal()">
-      <lucide-icon name="plus" [size]="20" />Add customer
-    </button>
+    <div class="flex flex-wrap gap-2">
+      @if (isAdmin()) {
+        <a routerLink="/import" [queryParams]="{ type: 'customers' }" class="btn-outline">Import from spreadsheet</a>
+      }
+      <button type="button" class="btn-primary-action" (click)="openCreateModal()">
+        <lucide-icon name="plus" [size]="20" />Add customer
+      </button>
+    </div>
   </header>
 
   <div class="relative">

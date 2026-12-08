@@ -1,3 +1,4 @@
+import { logError } from '../config/errorReporting.js';
 import type { Request, Response } from 'express';
 import { pool } from '../config/database.js';
 import bcrypt from 'bcrypt';
@@ -59,7 +60,7 @@ const login = async (req: Request, res: Response) => {
         });
 
     } catch (err) {
-        console.error('Error during login:', err);
+        logError('Error during login:', err);
         res.status(500).json({ error: 'Internal Server Error' });
     }
 };
@@ -80,7 +81,7 @@ const forgotPassword = inPublicTransaction(async (db, req) => {
             console.log(`🔑 Password reset link for ${e.username}@${e.storeId}: ${link}`);
         }
         sendEmail(passwordResetEmail({ ...e, link })).catch((err) =>
-            console.error(`Password reset email to user ${e.username}@${e.storeId} failed:`, (err as Error).message)
+            logError(`Password reset email for store ${e.storeId} failed:`, err)
         );
     }
     return { ok: true };

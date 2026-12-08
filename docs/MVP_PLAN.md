@@ -256,8 +256,9 @@ Still to do by hand: the Render and Resend accounts, the store's data, a restore
 ## Also needed before the pilot
 - Backend API checks cover the money paths (checkout, refunds, repair payments, bill payments); they run
   in CI on every push.
-- Product import from a spreadsheet, unless the store's stock is small enough to enter by hand.
-- Error tracking (e.g. Sentry free tier).
+- ~~Product import from a spreadsheet~~ Done: Inventory or Customers → Import from spreadsheet (products,
+  customers and their bill-pay accounts).
+- ~~Error tracking~~ Done: Sentry, once `SENTRY_DSN` is set (`docs/DEPLOY.md`, step 6).
 
 ## After the MVP
 - **Trade-ins / buying used phones** (optional module): seller ID details and a holding period, both set per
@@ -267,7 +268,6 @@ Still to do by hand: the Render and Resend accounts, the store's data, a restore
 - Subdomains per store (they would fill in the Store ID automatically) and white-labeling.
 - PostgreSQL row-level security, multiple locations, reports and analytics, email campaigns.
 - Built-in card processing (Stripe Terminal + Connect) for stores without a terminal.
-- CSV import of customers and products.
 
 ## Counter hardware (first store)
 - PC at the counter (a tablet is optional later, e.g. at the repair bench or for intake signatures).

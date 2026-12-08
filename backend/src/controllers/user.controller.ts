@@ -1,3 +1,4 @@
+import { logError } from '../config/errorReporting.js';
 import { idParam, inTransaction } from '../utils/transaction.js';
 import * as account from '../services/account.service.js';
 import type { Response } from 'express';
@@ -32,7 +33,7 @@ const getAllUsers = async (req: AuthRequest, res: Response) => {
 
     res.status(200).json(result.rows);
   } catch (err) {
-    console.error('Error fetching users:', err);
+    logError('Error fetching users:', err);
     res.status(500).json({ error: 'Internal Server Error' });
   }
 };
@@ -54,7 +55,7 @@ const getUserById = async (req: AuthRequest, res: Response) => {
 
     res.status(200).json(result.rows[0]);
   } catch (err) {
-    console.error('Error fetching user:', err);
+    logError('Error fetching user:', err);
     res.status(500).json({ error: 'Internal Server Error' });
   }
 };
