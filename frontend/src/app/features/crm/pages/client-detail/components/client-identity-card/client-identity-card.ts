@@ -15,7 +15,6 @@ import { ClientService } from '../../../../../../core/services/client';
 import { ReminderService } from '../../../../../../core/services/reminder';
 import { REMINDER_LABELS, SentReminder } from '../../../../../../shared/models/reminder.interface';
 import { RepairTicketDetail } from '../../../../../../shared/models/repair.interface';
-import { AuthService } from '../../../../../../core/services/auth';
 import { PlanService } from '../../../../../../core/services/plan';
 import { StoreSettingsService } from '../../../../../../core/services/store-settings';
 import { RepairFormModal } from '../../../../../../shared/components/repair-form-modal/repair-form-modal';
@@ -38,13 +37,11 @@ export class ClientIdentityCard implements OnChanges {
   private reminderService = inject(ReminderService);
   private cdr = inject(ChangeDetectorRef);
   private router = inject(Router);
-  private auth = inject(AuthService);
   private plan = inject(PlanService);
   private settings = inject(StoreSettingsService);
 
   money = money;
   phone = phone;
-  isAdmin = computed(() => ['admin', 'superadmin'].includes(this.auth.currentUser()?.role ?? ''));
   canRepairs = computed(() => this.plan.canAccess('repairs') && (this.settings.settings()?.enabled_modules?.repairs ?? true));
   showEdit = signal(false);
   showRepair = signal(false);

@@ -20,9 +20,7 @@
                     <button type="button" class="btn-primary-action w-full" (click)="showRepair.set(true)"><svg lucideIcon="wrench" [size]="20" />New repair</button>
                 }
                 <a routerLink="/checkout" class="btn-outline w-full"><svg lucideIcon="shopping-cart" [size]="20" />Sell something</a>
-                @if (isAdmin()) {
-                    <button type="button" class="btn-quiet w-full" (click)="showEdit.set(true)"><svg lucideIcon="pencil" [size]="18" />Edit customer</button>
-                }
+                <button type="button" class="btn-quiet w-full" (click)="showEdit.set(true)"><svg lucideIcon="pencil" [size]="18" />Edit customer</button>
             </div>
 
             <div class="grid grid-cols-2 gap-3 border-t border-line pt-4">
