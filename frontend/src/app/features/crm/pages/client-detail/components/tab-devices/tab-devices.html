@@ -61,7 +61,7 @@
 <app-repair-form-modal
   *ngIf="showRepairModal() && client?.id && repairDevice()?.id"
   [clientId]="client?.id ?? 0"
-  [deviceId]="repairDevice()?.id"
+  [deviceId]="$safeNavigationMigration(repairDevice()?.id)"
   (close)="closeRepairModal()"
   (submitted)="closeRepairModal()">
 </app-repair-form-modal>

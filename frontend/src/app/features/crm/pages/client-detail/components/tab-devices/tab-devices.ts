@@ -1,4 +1,4 @@
-import { Component, Input, OnChanges, SimpleChanges, inject, signal } from '@angular/core';
+import { Component, Input, OnChanges, SimpleChanges, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Client } from '../../../../../../shared/models/client.interface';
 import { Device } from '../../../../../../shared/models/device.interface';
@@ -7,6 +7,7 @@ import { DeviceFormModal } from '../../../../../../shared/components/device-form
 import { RepairFormModal } from '../../../../../../shared/components/repair-form-modal/repair-form-modal';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-tab-devices',
   imports: [CommonModule, DeviceFormModal, RepairFormModal],
   templateUrl: './tab-devices.html',

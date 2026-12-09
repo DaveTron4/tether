@@ -1,9 +1,9 @@
-import { Component, Input, inject, OnChanges, SimpleChanges, ChangeDetectorRef, computed, signal } from '@angular/core';
+import { Component, Input, inject, OnChanges, SimpleChanges, ChangeDetectorRef, computed, signal, ChangeDetectionStrategy } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { CommonModule } from '@angular/common';
 
 // Icons
-import { LucideAngularModule, User, Mail, Phone, Calendar, Wrench, ShoppingCart, Pencil, LUCIDE_ICONS, LucideIconProvider } from 'lucide-angular';
+import { LucideDynamicIcon, provideLucideIcons, LucideUser, LucideMail, LucidePhone, LucideCalendar, LucideWrench, LucideShoppingCart, LucidePencil } from '@lucide/angular';
 
 // Components
 import { ClientTabs } from '../client-tabs/client-tabs';
@@ -23,15 +23,12 @@ import { ClientEditModal } from '../../../../components/client-edit-modal/client
 import { money, phone } from '../../../../../../shared/utils/format';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
   selector: 'app-client-identity-card',
-  imports: [CommonModule, RouterLink, ClientTabs, LucideAngularModule, ClientEditModal, RepairFormModal],
+  imports: [CommonModule, RouterLink, ClientTabs, LucideDynamicIcon, ClientEditModal, RepairFormModal],
   templateUrl: './client-identity-card.html',
   providers: [
-    {
-      provide: LUCIDE_ICONS,
-      multi: true,
-      useValue: new LucideIconProvider({ User, Mail, Phone, Calendar, Wrench, ShoppingCart, Pencil })
-    }
+    provideLucideIcons(LucideUser, LucideMail, LucidePhone, LucideCalendar, LucideWrench, LucideShoppingCart, LucidePencil)
   ]
 })
 export class ClientIdentityCard implements OnChanges {

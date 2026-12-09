@@ -203,7 +203,7 @@ tether/
 ## 🛠️ Tech Stack
 
 ### Frontend
-- **Angular 21** - Modern web framework with Signals
+- **Angular 22** - Modern web framework with Signals
 - **TypeScript** - Type-safe JavaScript
 - **Tailwind CSS v4** - Utility-first CSS with dynamic theming
 - **RxJS** - Reactive programming
